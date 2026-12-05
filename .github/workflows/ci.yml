@@ -13,7 +13,19 @@ jobs:
         with:
           # Must match go.mod `toolchain` Exact (project-baseline).
           go-version: "1.27.4"
-      - name: Build
-        run: go build ./...
+      - name: Build (ldflags SemVer embed)
+        run: |
+          ver="$(tr -d '[:space:]' < VERSION)"
+          sha="$(git rev-parse --short HEAD)"
+          go build -ldflags "-X tgctl/internal/buildinfo.Version=${ver} -X tgctl/internal/buildinfo.Commit=${sha}" ./...
       - name: Test
         run: go test ./...
+      - name: Version surfaces
+        run: |
+          ver="$(tr -d '[:space:]' < VERSION)"
+          sha="$(git rev-parse --short HEAD)"
+          go build -ldflags "-X tgctl/internal/buildinfo.Version=${ver} -X tgctl/internal/buildinfo.Commit=${sha}" -o tgctl ./cmd/tgctl
+          out="$(./tgctl version)"
+          echo "$out" | grep -F "tgctl ${ver} (${sha})"
+          ./tgctl version --json | grep -F "\"version\":\"${ver}\""
+          ./tgctl --version | grep -F "${ver} (${sha})"

@@ -1,6 +1,9 @@
 # Build env pin — Must match go.mod toolchain Exact.
 go_toolchain := "go1.27.4"
 
+# SemVer SSOT — Exact file at module root (cli-semver-embed).
+version_file := "VERSION"
+
 build:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -10,7 +13,21 @@ build:
       echo "refuse: local Go $have != pinned $want" >&2
       exit 2
     fi
-    go build -o tgctl ./cmd/tgctl
+    ver="$(tr -d '[:space:]' < "{{version_file}}")"
+    if [[ -z "$ver" ]]; then
+      echo "refuse: empty VERSION" >&2
+      exit 2
+    fi
+    sha="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    if [[ "$sha" != "unknown" ]]; then
+      if ! git diff --quiet 2>/dev/null \
+        || ! git diff --cached --quiet 2>/dev/null \
+        || [[ -n "$(git ls-files --others --exclude-standard 2>/dev/null)" ]]; then
+        sha="${sha}+dirty"
+      fi
+    fi
+    go build -ldflags "-X tgctl/internal/buildinfo.Version=${ver} -X tgctl/internal/buildinfo.Commit=${sha}" \
+      -o tgctl ./cmd/tgctl
 
 test:
     go test ./...
