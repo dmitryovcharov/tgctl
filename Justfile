@@ -18,6 +18,12 @@ build:
       echo "refuse: empty VERSION" >&2
       exit 2
     fi
+    # Classical SemVer X.Y.Z (no leading v) — Deny injecting garbage via ldflags.
+    # Same shape gate as outer scripts/verify-cli-semver-embed.sh (version_not_semver).
+    if [[ ! "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+      echo "refuse: version_not_semver" >&2
+      exit 2
+    fi
     sha="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
     if [[ "$sha" != "unknown" ]]; then
       if ! git diff --quiet 2>/dev/null \
