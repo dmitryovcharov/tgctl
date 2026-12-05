@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # Must match go.mod `toolchain` Exact (project-baseline).
+          go-version: "1.27.4"
+      - name: Build
+        run: go build ./...
+      - name: Test
+        run: go test ./...
