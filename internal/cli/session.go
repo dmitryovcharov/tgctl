@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"tgctl/internal/config"
 	"tgctl/internal/envelope"
 )
 
@@ -18,20 +19,21 @@ func newSessionCmd(s Streams) *cobra.Command {
 }
 
 func newSessionLoginCmd(s Streams) *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Establish a durable user MTProto session (requires API credentials)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, code := requireSessionCreds(s)
+			_, code := requireSessionCreds(s, asJSON)
 			if code != 0 {
 				return errExit{code}
 			}
-			// Full gotd login lands in a later feature; baseline proves cred bind only.
-			writeCode := writeEnvelope(s, envelope.StatusRefused, "session_login_not_implemented",
-				"session login is not implemented in project-baseline (creds OK)", false)
-			return errExit{writeCode}
+			return writeResult(s, asJSON, envelope.StatusRefused, "session_login_not_implemented",
+				"session login is not implemented yet (creds OK)", false)
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "emit CLI envelope JSON on stdout")
+	return cmd
 }
 
 // errExit lets Cobra stop without printing usage while ExecuteExit maps the code.
@@ -56,10 +58,25 @@ func ExecuteExit(args []string, streams ...Streams) int {
 	if ee, ok := err.(errExit); ok {
 		return ee.code
 	}
-	env, nerr := envelope.New(envelope.StatusRefused, "invalid_args", err.Error(), false, nil)
-	if nerr != nil {
-		return envelope.ExitFailed
+	// Unknown subcommand / cobra parse → refused exit 2 (envelope JSON for automations).
+	return emitResult(s, true, envelope.StatusRefused, "invalid_args", err.Error(), false, nil)
+}
+
+func refuseMissingCreds(s Streams, asJSON bool, reason string) int {
+	msg := "required Telegram API credentials are not set"
+	switch reason {
+	case config.RefuseMissingAPIID:
+		msg = "TELEGRAM_API_ID is required for this command"
+	case config.RefuseMissingAPIHash:
+		msg = "TELEGRAM_API_HASH is required for this command"
 	}
-	_ = env.WriteJSON(s.Out)
-	return env.ExitCode()
+	return emitResult(s, asJSON, envelope.StatusRefused, reason, msg, false, nil)
+}
+
+func requireSessionCreds(s Streams, asJSON bool) (config.Creds, int) {
+	creds, reason := config.BindSessionCreds()
+	if reason != "" {
+		return config.Creds{}, refuseMissingCreds(s, asJSON, reason)
+	}
+	return creds, 0
 }

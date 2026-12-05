@@ -8,8 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"tgctl/internal/buildinfo"
-	"tgctl/internal/config"
-	"tgctl/internal/envelope"
 )
 
 // Streams is stdout/stderr for envelope writes (testable).
@@ -54,32 +52,3 @@ func NewRoot(streams ...Streams) *cobra.Command {
 	return root
 }
 
-func writeEnvelope(s Streams, status envelope.Status, code, message string, retryable bool) int {
-	env, err := envelope.New(status, code, message, retryable, nil)
-	if err != nil {
-		fail, _ := envelope.New(envelope.StatusFailed, "envelope_invariant", "envelope construction failed", false, nil)
-		_ = fail.WriteJSON(s.Out)
-		return fail.ExitCode()
-	}
-	_ = env.WriteJSON(s.Out)
-	return env.ExitCode()
-}
-
-func refuseMissingCreds(s Streams, reason string) int {
-	msg := "required Telegram API credentials are not set"
-	switch reason {
-	case config.RefuseMissingAPIID:
-		msg = "TELEGRAM_API_ID is required for this command"
-	case config.RefuseMissingAPIHash:
-		msg = "TELEGRAM_API_HASH is required for this command"
-	}
-	return writeEnvelope(s, envelope.StatusRefused, reason, msg, false)
-}
-
-func requireSessionCreds(s Streams) (config.Creds, int) {
-	creds, reason := config.BindSessionCreds()
-	if reason != "" {
-		return config.Creds{}, refuseMissingCreds(s, reason)
-	}
-	return creds, 0
-}

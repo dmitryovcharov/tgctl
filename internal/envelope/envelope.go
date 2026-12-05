@@ -19,13 +19,6 @@ const (
 	StatusRefused Status = "refused"
 )
 
-// Exit codes mapped from status (baseline SSOT; later features extend docs).
-const (
-	ExitSuccess = 0
-	ExitFailed  = 1
-	ExitRefused = 2
-)
-
 // Envelope is the machine-readable CLI result shape.
 // Secrets (bot tokens, API hashes) Must never appear in Message or error strings.
 type Envelope struct {
@@ -103,16 +96,9 @@ func MustNew(status Status, code, message string, retryable bool, data json.RawM
 	return env
 }
 
-// ExitCode maps status → process exit.
+// ExitCode maps status+code → process exit (see ExitFor / docs/exit-codes.md).
 func (e Envelope) ExitCode() int {
-	switch e.Status {
-	case StatusSuccess:
-		return ExitSuccess
-	case StatusRefused:
-		return ExitRefused
-	default:
-		return ExitFailed
-	}
+	return ExitFor(e.Status, e.Code)
 }
 
 // WriteJSON encodes the envelope as one JSON object + newline.
