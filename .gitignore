@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets / durable state (Deny committing)
+.env
+.tgctl/
+*.session
+session.json
+
+# Build
+/tgctl
+/bin/
+*.exe
