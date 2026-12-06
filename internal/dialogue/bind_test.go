@@ -39,7 +39,7 @@ func TestDeliverCompletes(t *testing.T) {
 	}
 	if err := j.BeginSend(dialogue.SendIntent{
 		Peer: "bf", Message: "/newbot", RandomID: 3, OperationID: "op-1", Step: "newbot",
-	}); err != nil {
+	}, mustIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	if err := j.Advance(dialogue.StatePendingResult, nil); err != nil {

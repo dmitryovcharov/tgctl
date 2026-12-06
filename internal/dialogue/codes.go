@@ -39,6 +39,9 @@ const (
 	CodeDurability         = "journal_durability_unsupported"
 	CodeDialogueUnknown    = "dialogue_unknown"
 	CodeRandomIDReuse      = "send_random_id_reuse"
+	CodeRandomIDCollision  = "send_random_id_collision"
 	CodePendingRequired    = "pending_result_required"
 	CodeTransitionInvalid  = "journal_transition_invalid"
+	CodeUpdateHookDup      = "update_hook_double_apply"
+	CodeSendStartOnce      = "send_start_once"
 )

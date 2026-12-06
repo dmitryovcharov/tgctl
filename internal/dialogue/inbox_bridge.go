@@ -73,3 +73,12 @@ var BotFatherPrivateUpdateTypes = []string{
 	"updateEditMessage",
 	"updateShortSentMessage", // reconstructed via RPC middleware — Deny UpdateHook dup
 }
+
+// RefuseUpdateHookDoubleApply Denies a second durable-append path for the same
+// ShortSent/RPC UpdatesClass via updates/hook.UpdateHook (Closed spike contract).
+func RefuseUpdateHookDoubleApply(managerPath, hookPath bool) error {
+	if managerPath && hookPath {
+		return refuse(CodeUpdateHookDup, "ShortSent Must not also durable-append via UpdateHook")
+	}
+	return nil
+}

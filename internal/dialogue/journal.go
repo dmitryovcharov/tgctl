@@ -25,6 +25,7 @@ type Record struct {
 	RawArgs       map[string]string `json:"raw_args,omitempty"`
 	ResumeKey     string            `json:"resume_key,omitempty"`
 	Sink          string            `json:"sink,omitempty"`
+	SendIntent    *SendIntent       `json:"send_intent,omitempty"`
 	Seq           int               `json:"seq"`
 	ProvenNoMint  bool              `json:"proven_no_mint,omitempty"`
 	ManualResolve bool              `json:"manual_resolve,omitempty"`

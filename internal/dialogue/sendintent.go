@@ -1,6 +1,9 @@
 package dialogue
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // SendIntent is the Exact immutable send tuple persisted before network.
 type SendIntent struct {
@@ -13,9 +16,44 @@ type SendIntent struct {
 	MessageID   int    `json:"message_id,omitempty"`
 }
 
-// BeginSend advances idle→send_pending and returns the intent to persist.
-// Caller Must durable-store the intent with the journal transition.
-func (j *Journal) BeginSend(intent SendIntent) error {
+// intentFingerprintJSON is the Exact injective encoding of immutable send fields.
+// JSON string escaping Denies \x1f delimiter ambiguity across peer/message.
+type intentFingerprintJSON struct {
+	OperationID string `json:"operation_id"`
+	Step        string `json:"step"`
+	Peer        string `json:"peer"`
+	Message     string `json:"message"`
+	RandomID    int64  `json:"random_id"`
+}
+
+// SameTuple reports Exact equality of the immutable send fields (not RPCStarted/MessageID).
+func (a SendIntent) SameTuple(b SendIntent) bool {
+	return a.Peer == b.Peer &&
+		a.Message == b.Message &&
+		a.RandomID == b.RandomID &&
+		a.OperationID == b.OperationID &&
+		a.Step == b.Step
+}
+
+// Fingerprint is the durable identity of one intent for random_id uniqueness.
+// Canonical JSON — Deny delimiter-ambiguous string joins.
+func (a SendIntent) Fingerprint() string {
+	raw, err := json.Marshal(intentFingerprintJSON{
+		OperationID: a.OperationID,
+		Step:        a.Step,
+		Peer:        a.Peer,
+		Message:     a.Message,
+		RandomID:    a.RandomID,
+	})
+	if err != nil {
+		// Marshal of strings/int64 cannot fail; fail-closed empty is not a valid collision key.
+		return ""
+	}
+	return string(raw)
+}
+
+// BeginSend advances idle→send_pending after reserving random_id and durable-storing the intent.
+func (j *Journal) BeginSend(intent SendIntent, ids *AccountRandomIDs) error {
 	if j.tip.State != StateIdle {
 		return refuse(CodeSkipIdle, "send requires durable idle tip")
 	}
@@ -25,13 +63,26 @@ func (j *Journal) BeginSend(intent SendIntent) error {
 	if intent.RandomID == 0 {
 		return refuse(CodeRandomIDReuse, "random_id required")
 	}
-	return j.Advance(StateSendPending, nil)
+	if strings.TrimSpace(intent.Step) == "" || strings.TrimSpace(intent.Peer) == "" {
+		return refuse(CodeTransitionInvalid, "send intent peer/step required")
+	}
+	if ids == nil {
+		return refuse(CodeRandomIDCollision, "account random_id registry required")
+	}
+	if err := ids.Reserve(intent); err != nil {
+		return err
+	}
+	stored := intent
+	return j.Advance(StateSendPending, func(r *Record) {
+		cp := stored
+		r.SendIntent = &cp
+	})
 }
 
-// ResumeSend recovers send_pending after restart.
-// If RPC is proven not started → safe to start once with the same intent.
-// If RPC may have started → retry Only identical random_id (Deny new id /newbot).
-// Unprovable outcome → dialogue_unknown.
+// ResumeSend validates send_pending recovery for the **already-started** retry path
+// (stored.RPCStarted=true). First start (!RPCStarted) Must go through
+// Journal.ResumeSend, which durable-marks RPCStarted — Deny repeated nil
+// authorizations of a one-shot first RPC via this pure check.
 func ResumeSend(tip State, stored, attempt SendIntent, outcomeKnown bool) error {
 	if tip == StateDialogueUnknown {
 		return refuse(CodeDialogueUnknown, "manual resolve required before new send")
@@ -39,18 +90,59 @@ func ResumeSend(tip State, stored, attempt SendIntent, outcomeKnown bool) error 
 	if tip != StateSendPending {
 		return refuse(CodeTransitionInvalid, "resume send requires send_pending")
 	}
-	if stored.RPCStarted || attempt.RPCStarted {
-		if attempt.RandomID != stored.RandomID ||
-			attempt.Peer != stored.Peer ||
-			attempt.Message != stored.Message ||
-			attempt.OperationID != stored.OperationID ||
-			attempt.Step != stored.Step {
-			return refuse(CodeRandomIDReuse, "maybe-started send requires identical random_id tuple")
-		}
+	if !stored.SameTuple(attempt) {
+		return refuse(CodeRandomIDReuse, "send intent tuple mismatch vs durable stored")
 	}
-	if !outcomeKnown && (stored.RPCStarted || attempt.RPCStarted) {
+	if !outcomeKnown {
 		return refuse(CodeDialogueUnknown, "unprovable send outcome")
 	}
+	if !stored.RPCStarted {
+		return refuse(CodeSendStartOnce, "first start requires Journal.ResumeSend durable mark")
+	}
+	return nil
+}
+
+// ResumeSend recovers send_pending after restart with Exact one-shot first start.
+// Proven not-started (!RPCStarted) → authorize once and durable-set RPCStarted.
+// Already started → identical tuple retry only when outcomeKnown.
+func (j *Journal) ResumeSend(attempt SendIntent, outcomeKnown bool) error {
+	if j.torn {
+		return refuse(CodeTorn, "torn journal tip; manual resolve required")
+	}
+	if j.tip.State == StateDialogueUnknown {
+		return refuse(CodeDialogueUnknown, "manual resolve required before new send")
+	}
+	if j.tip.State != StateSendPending || j.tip.SendIntent == nil {
+		return refuse(CodeTransitionInvalid, "resume send requires send_pending intent")
+	}
+	stored := *j.tip.SendIntent
+	if !stored.SameTuple(attempt) {
+		return refuse(CodeRandomIDReuse, "send intent tuple mismatch vs durable stored")
+	}
+	if !outcomeKnown {
+		// Durable dialogue_unknown — Deny leaving tip in send_pending for retry.
+		if err := j.MarkUnproven(); err != nil {
+			return err
+		}
+		return refuse(CodeDialogueUnknown, "unprovable send outcome")
+	}
+	if stored.RPCStarted {
+		return nil
+	}
+	return j.markSendRPCStarted(stored)
+}
+
+func (j *Journal) markSendRPCStarted(stored SendIntent) error {
+	next := j.tip
+	next.Seq = j.tip.Seq + 1
+	next.SchemaVersion = schemaVersion
+	si := stored
+	si.RPCStarted = true
+	next.SendIntent = &si
+	if err := j.appendCommit(next); err != nil {
+		return err
+	}
+	j.tip = next
 	return nil
 }
 

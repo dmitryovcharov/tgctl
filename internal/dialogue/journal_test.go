@@ -18,6 +18,19 @@ func journalPath(t *testing.T) string {
 	return filepath.Join(dir, "op.journal")
 }
 
+func mustIDs(t *testing.T) *dialogue.AccountRandomIDs {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := dialogue.OpenAccountRandomIDs(filepath.Join(dir, "random_ids.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
 func TestCreateIdle(t *testing.T) {
 	path := journalPath(t)
 	j, err := dialogue.Create(path, dialogue.CreateOpts{
@@ -59,14 +72,15 @@ func TestSkipIdleRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ids := mustIDs(t)
 	if err := j.BeginSend(dialogue.SendIntent{
 		Peer: "botfather", Message: "/newbot", RandomID: 1, OperationID: "op-1", Step: "newbot",
-	}); err != nil {
+	}, ids); err != nil {
 		t.Fatal(err)
 	}
 	err = j.BeginSend(dialogue.SendIntent{
 		Peer: "botfather", Message: "/newbot", RandomID: 2, OperationID: "op-1", Step: "newbot",
-	})
+	}, ids)
 	if dialogue.CodeOf(err) != dialogue.CodeSkipIdle {
 		t.Fatalf("err=%v code=%s", err, dialogue.CodeOf(err))
 	}
@@ -121,9 +135,10 @@ func TestRemintWhileUnfinishedRefused(t *testing.T) {
 	if err := dialogue.RefuseRemint(j.Tip()); err == nil || dialogue.CodeOf(err) != dialogue.CodeUnfinished {
 		t.Fatalf("err=%v", err)
 	}
+	ids := mustIDs(t)
 	if err := j.BeginSend(dialogue.SendIntent{
 		Peer: "bf", Message: "/newbot", RandomID: 1, OperationID: "op-1", Step: "newbot",
-	}); err != nil {
+	}, ids); err != nil {
 		t.Fatal(err)
 	}
 	if err := j.MarkUnproven(); err != nil {
@@ -140,9 +155,10 @@ func TestUnprovenIsDialogueUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ids := mustIDs(t)
 	if err := j.BeginSend(dialogue.SendIntent{
 		Peer: "bf", Message: "/newbot", RandomID: 9, OperationID: "op-1", Step: "newbot",
-	}); err != nil {
+	}, ids); err != nil {
 		t.Fatal(err)
 	}
 	err = j.Advance(dialogue.StateFailed, nil) // no ProvenNoMint

@@ -33,7 +33,10 @@ Durable **operation journal** + **update inbox** own BotFather mint progress.
 ## Send intent
 
 Immutable tuple `{peer, message, random_id, operation_id, step}` (+ optional `message_id` / `rpc_started`).
-After restart in `send_pending`: proven not-started → start once; maybe-started → retry **only** identical `random_id` (**Deny** new id / new `/newbot`).
+`random_id` is unique **per account** across intents via durable `AccountRandomIDs` registry keyed by Exact intent fingerprint (**Deny** same-id different step/op; identical intent retry idempotent).
+`BeginSend` durable-stores the intent on the journal tip before network.
+After restart in `send_pending`: Exact stored tuple Must match; `outcomeKnown=false` → `dialogue_unknown`.
+Proven not-started → `Journal.ResumeSend` authorizes **once** and durable-sets `RPCStarted` (free `ResumeSend` refuses unmarked first-start — Deny repeated nil). Already-started → identical tuple retry only.
 
 ## Inbox (Closed spike)
 
