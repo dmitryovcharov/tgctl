@@ -266,6 +266,9 @@ func TestDirStoreNewExecutionLinksPriorHistory(t *testing.T) {
 	if err := store.MarkRow(tip1, 0, "op-prior-0", "created"); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.MarkPublication(tip1, catalog.PublicationDone); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.MarkCompleted(tip1); err != nil {
 		t.Fatal(err)
 	}

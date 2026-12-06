@@ -42,6 +42,7 @@ local validation, **and** safe-continue-not-proven refuses (Exact `session_busy`
 | `catalog_remint_denied` | refused | 2 | prior successful mint still in new catalog |
 | `catalog_new_execution_required` | refused | 2 | need Explicit `--new-execution` after prior tip |
 | `catalog_sink_plan_mismatch` | refused | 2 | unfinished tip sink_plan ≠ preflight |
+| `catalog_publish_failed` | refused | 2 | aggregate stdout short-write / torn / err |
 | `live_botfather_required` | refused | 2 | live BotFather without Explicit opt-in |
 | `envelope_invariant` | failed | 1 | internal envelope construction breach |
 | `telegram_rpc` | failed | 3 | external Telegram RPC |

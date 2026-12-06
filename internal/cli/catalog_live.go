@@ -103,10 +103,7 @@ func runCatalogLive(
 		}
 	}
 
-	if err := catStore.MarkCompleted(tip); err != nil {
-		return writeResult(s, asJSON, envelope.StatusFailed, "catalog_tip_persist", err.Error(), false)
-	}
-	return emitCatalogAggregate(s, asJSON, tip.ID, rowsOut, collector)
+	return finishCatalogExecution(s, asJSON, tip, catStore, rowsOut, collector)
 }
 
 func mintCatalogRow(
@@ -209,20 +206,91 @@ func mintCatalogRow(
 	return out, nil
 }
 
-func emitCatalogAggregate(s Streams, asJSON bool, execID string, rows []catalogRowResult, collector *secretsink.Collector) error {
+func finishCatalogExecution(
+	s Streams,
+	asJSON bool,
+	tip *catalog.TipFile,
+	catStore *catalog.DirStore,
+	rows []catalogRowResult,
+	collector *secretsink.Collector,
+) error {
+	draft := buildAggregateDraft(tip, rows, collector)
+	if !catalog.NeedsStdoutAggregate(tip.SinkPlan) {
+		if err := catStore.MarkCompleted(tip); err != nil {
+			return writeResult(s, asJSON, envelope.StatusFailed, "catalog_tip_persist", err.Error(), false)
+		}
+		// File-only: optional human/json summary without tokens.
+		return emitCatalogFileOnlySummary(s, asJSON, tip.ID, draft)
+	}
+
+	// Must 3: stage durable draft → publication_pending → attempted → Exact write
+	// → publication_done → MarkCompleted. Deny complete-before-publish.
+	if err := catStore.StageAggregateDraft(tip, draft); err != nil {
+		return writeResult(s, asJSON, envelope.StatusFailed, "catalog_tip_persist", err.Error(), false)
+	}
+	if err := catStore.MarkPublication(tip, catalog.PublicationPending); err != nil {
+		return writeResult(s, asJSON, envelope.StatusFailed, "catalog_tip_persist", err.Error(), false)
+	}
+	payload, err := catalog.BuildAggregateEnvelope(tip.ID, tip.AggregateDraft)
+	if err != nil {
+		return writeResult(s, true, envelope.StatusRefused, catalog.CodeOf(err), err.Error(), false)
+	}
+	if err := catStore.MarkPublication(tip, catalog.PublicationAttempted); err != nil {
+		return writeResult(s, asJSON, envelope.StatusFailed, "catalog_tip_persist", err.Error(), false)
+	}
+	cw := &countingWriter{w: s.Out}
+	if err := catalog.PublishExact(cw, payload); err != nil {
+		code := catalog.CodeOf(err)
+		if code == "" {
+			code = catalog.CodePublishFailed
+		}
+		if cw.n > 0 {
+			Warn(s, "catalog aggregate publish failed after partial stdout write; no second envelope")
+			return errExit{envelope.ExitFor(envelope.StatusRefused, code)}
+		}
+		return writeResult(s, true, envelope.StatusRefused, code, err.Error(), false)
+	}
+	if err := catStore.MarkPublication(tip, catalog.PublicationDone); err != nil {
+		return writeResult(s, asJSON, envelope.StatusFailed, "catalog_tip_persist", err.Error(), false)
+	}
+	if err := catStore.MarkCompleted(tip); err != nil {
+		return writeResult(s, asJSON, envelope.StatusFailed, "catalog_tip_persist", err.Error(), false)
+	}
+	return nil
+}
+
+func buildAggregateDraft(tip *catalog.TipFile, rows []catalogRowResult, collector *secretsink.Collector) []catalog.AggregateRow {
+	// Prefer already-staged durable draft on republish (Must reconstructible).
+	if tip != nil && len(tip.AggregateDraft) > 0 {
+		return append([]catalog.AggregateRow(nil), tip.AggregateDraft...)
+	}
 	byOp := map[string]string{}
 	if collector != nil {
 		for _, it := range collector.Items {
 			byOp[it.OperationID] = it.Token
 		}
 	}
-	for i := range rows {
-		if rows[i].SinkKind == secretsink.KindStdoutJSON {
-			if tok, ok := byOp[rows[i].OperationID]; ok {
-				rows[i].Token = tok
+	out := make([]catalog.AggregateRow, 0, len(rows))
+	for _, r := range rows {
+		ar := catalog.AggregateRow{
+			Index:       r.Index,
+			OperationID: r.OperationID,
+			Username:    r.Username,
+			Status:      r.Status,
+			Code:        r.Code,
+			SinkKind:    r.SinkKind,
+		}
+		if r.SinkKind == secretsink.KindStdoutJSON {
+			if tok, ok := byOp[r.OperationID]; ok {
+				ar.Token = tok
 			}
 		}
+		out = append(out, ar)
 	}
+	return out
+}
+
+func emitCatalogFileOnlySummary(s Streams, asJSON bool, execID string, rows []catalog.AggregateRow) error {
 	data, err := json.Marshal(map[string]any{
 		"catalog_execution_id": execID,
 		"rows":                 rows,
@@ -230,14 +298,7 @@ func emitCatalogAggregate(s Streams, asJSON bool, execID string, rows []catalogR
 	if err != nil {
 		return writeResult(s, true, envelope.StatusFailed, "envelope_invariant", "marshal catalog data", false)
 	}
-	forceJSON := asJSON
-	for _, r := range rows {
-		if r.SinkKind == secretsink.KindStdoutJSON && r.Token != "" {
-			forceJSON = true
-			break
-		}
-	}
-	exit := emitResult(s, forceJSON, envelope.StatusSuccess, "catalog_completed",
+	exit := emitResult(s, asJSON, envelope.StatusSuccess, "catalog_completed",
 		"catalog sequential mint completed", false, data)
 	if exit == 0 {
 		return nil

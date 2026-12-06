@@ -19,7 +19,15 @@ const (
 	CodeUnfinished               = "catalog_unfinished"
 	CodeMintNotDelivery          = "mint_not_delivery"
 	CodeCollectorStdoutForbidden = "collector_stdout_forbidden"
+	CodePublishFailed            = "catalog_publish_failed"
 	CodeDryRunPlan               = "dry_run_plan"
+)
+
+// Publication phase SSOT on durable tip (Must 3 catalog stdout).
+const (
+	PublicationPending   = "publication_pending"
+	PublicationAttempted = "publication_attempted"
+	PublicationDone      = "publication_done"
 )
 
 // SchemaVersion is the Exact v1 catalog fingerprint schema.

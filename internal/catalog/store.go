@@ -39,6 +39,8 @@ type TipFile struct {
 	RowRecords        []RowRecord       `json:"row_records"`         // exclude/include across executions
 	RowOps            map[string]string `json:"row_ops,omitempty"`   // index → operation_id
 	RowStatus         map[string]string `json:"row_status,omitempty"` // index → created|failed (skipped is runtime-only)
+	Publication       string            `json:"publication,omitempty"` // pending|attempted|done
+	AggregateDraft    []AggregateRow    `json:"aggregate_draft,omitempty"` // reconstructible before publish
 }
 
 // DirStore persists catalog execution tips under <cwd>/.tgctl/catalog/.
@@ -266,6 +268,11 @@ func validateTipFile(tip *TipFile, dirID string) error {
 				"catalog tip row_status unknown value")
 		}
 	}
+	switch tip.Publication {
+	case "", PublicationPending, PublicationAttempted, PublicationDone:
+	default:
+		return refuse(CodeTipUnreadable, "catalog tip unknown publication phase")
+	}
 	return nil
 }
 
@@ -402,9 +409,33 @@ func (d *DirStore) MarkRow(tip *TipFile, index int, opID, status string) error {
 	return d.writeTip(tip)
 }
 
-// MarkCompleted sets tip status completed.
+// MarkCompleted sets tip status completed. Callers Must only invoke after
+// successful catalog stdout publish when NeedsStdoutAggregate (Must 3).
 func (d *DirStore) MarkCompleted(tip *TipFile) error {
+	if NeedsStdoutAggregate(tip.SinkPlan) && tip.Publication != PublicationDone {
+		return refuse(CodeInvalidArgs,
+			"MarkCompleted denied before durable publication_done (catalog stdout)")
+	}
 	tip.Status = StatusCompleted
+	// Clear tokens from durable tip after successful publish (consumer holds envelope).
+	tip.AggregateDraft = nil
+	return d.writeTip(tip)
+}
+
+// MarkPublication sets Exact publication phase on the unfinished tip.
+func (d *DirStore) MarkPublication(tip *TipFile, phase string) error {
+	switch phase {
+	case PublicationPending, PublicationAttempted, PublicationDone:
+	default:
+		return refuse(CodeInvalidArgs, "unknown catalog publication phase")
+	}
+	tip.Publication = phase
+	return d.writeTip(tip)
+}
+
+// StageAggregateDraft pins reconstructible aggregate rows before publish.
+func (d *DirStore) StageAggregateDraft(tip *TipFile, rows []AggregateRow) error {
+	tip.AggregateDraft = append([]AggregateRow(nil), rows...)
 	return d.writeTip(tip)
 }
 

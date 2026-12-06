@@ -75,6 +75,25 @@ BotFather success → per-row `pending_result` (mint done). Delivery/`completed`
 is Distinct (file publish or catalog aggregate stdout). Collector accumulates
 stdout-json rows; **Deny** printing N envelopes from the sink itself.
 
+## Catalog stdout publication (Must 3)
+
+When any row sink is `stdout-json`, the catalog emits **one** aggregate envelope
+(`catalog_execution_id` + per-row `operation_id`/results; tokens only for those
+rows) reconstructible from the durable tip draft **before** publish.
+
+Phases (Exact on tip `publication`):
+
+1. `publication_pending` — durable aggregate draft staged
+2. `publication_attempted` — write begun
+3. `publication_done` — Exact full write success, then `MarkCompleted`
+
+Publish success **only** when `n == len(payload)` **and** `err == nil`
+(Exact `catalog_publish_failed` on short write · partial JSON · EPIPE · failed
+newline · or full-n with non-nil err). Incomplete/error → tip stays unfinished
+(**Deny** complete-before-publish). May republish from durable draft
+(at-least-once; consumer dedupes by `catalog_execution_id`) — **Deny** remint
+from stdout failure.
+
 ## Dry-run
 
 `tgctl catalog run <file> --dry-run` → full preflight + plan transcript;
@@ -89,4 +108,5 @@ preflight never ran (`catalog run --dry-run` with no file → Exact `invalid_arg
 session lock. Requires session creds; real gotd Requires Explicit
 `TGCTL_LIVE_BOTFATHER=1` (test harness inject bypasses). Rows already
 `created` in the same execution → Exact `skipped`. Catalog stdout-json rows
-emit one aggregate envelope (`catalog_execution_id` + per-row results/tokens).
+emit one aggregate envelope after durable publication phases (see above);
+file-only catalogs may complete without aggregate stdout.

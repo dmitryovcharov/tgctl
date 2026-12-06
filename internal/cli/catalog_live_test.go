@@ -240,3 +240,64 @@ func fmtCatalogFiles(sinkDir string) string {
 		{"name":"B","username":"BetaCatBot","sink":"file:` + filepath.Join(sinkDir, "BetaCatBot.json") + `"}
 	]}`
 }
+
+type catalogShortOut struct{}
+
+func (catalogShortOut) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	return 1, nil
+}
+
+func TestCatalogLivePublishShortWriteLeavesUnfinished(t *testing.T) {
+	dir := chdirTemp(t)
+	t.Setenv("TELEGRAM_API_ID", "1")
+	t.Setenv("TELEGRAM_API_HASH", "hash")
+	_ = os.Unsetenv(cli.EnvLiveBotFather)
+
+	users := []string{"AlphaCatBot"}
+	tokens := []string{"1111111111:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaa"}
+	cli.SetTestLiveExchange(&newbot.ScriptedExchange{
+		Replies: catalogScriptedReplies(t, users, tokens),
+	})
+	path := writeCatalog(t, dir, "one.json", `{"bots":[
+		{"name":"A","username":"AlphaCatBot","sink":"stdout-json"}
+	]}`)
+	var errBuf bytes.Buffer
+	code := cli.ExecuteExit(
+		[]string{"catalog", "run", path, "--json"},
+		cli.Streams{Out: catalogShortOut{}, Err: &errBuf},
+	)
+	if code != 2 {
+		t.Fatalf("exit=%d err=%s", code, errBuf.String())
+	}
+	// Tip Must remain unfinished (Deny complete-before-publish).
+	ents, err := os.ReadDir(filepath.Join(dir, ".tgctl", "catalog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundUnfinished := false
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, ".tgctl", "catalog", e.Name(), "tip.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tip catalog.TipFile
+		if err := json.Unmarshal(raw, &tip); err != nil {
+			t.Fatal(err)
+		}
+		if tip.Status == catalog.StatusCompleted {
+			t.Fatalf("tip completed despite publish fail: %+v", tip)
+		}
+		if tip.Publication == catalog.PublicationAttempted && len(tip.AggregateDraft) > 0 {
+			foundUnfinished = true
+		}
+	}
+	if !foundUnfinished {
+		t.Fatal("expected unfinished tip with publication_attempted + durable draft")
+	}
+}
