@@ -20,6 +20,15 @@ local validation, **and** safe-continue-not-proven refuses (Exact `session_busy`
 | `unknown_sink` | refused | 2 | sink not in `{file:…, stdout-json}` |
 | `missing_sink` | refused | 2 | catalog row lacks sink and no `--sink-template` |
 | `sink_xor_violation` | refused | 2 | `--sink-template` mixed with per-row `sink` |
+| `catalog_unknown_key` | refused | 2 | unknown catalog JSON key |
+| `sink_template_invalid` | refused | 2 | undocumented `--sink-template` placeholder |
+| `sink_duplicate_file` | refused | 2 | two rows resolve to same normalized `file:` |
+| `username_duplicate` | refused | 2 | duplicate normalized catalog usernames |
+| `name_invalid` | refused | 2 | empty/illegal catalog row name |
+| `catalog_fingerprint_mismatch` | refused | 2 | unfinished execution fingerprint mismatch |
+| `catalog_unfinished` | refused | 2 | `--new-execution` blocked by unfinished/`dialogue_unknown` |
+| `mint_not_delivery` | refused | 2 | mint-done ≠ delivery-done |
+| `collector_stdout_forbidden` | refused | 2 | catalog Collector must not print N envelopes |
 | `missing_telegram_creds` | refused | 2 | both API id+hash unset |
 | `missing_telegram_api_id` | refused | 2 | |
 | `missing_telegram_api_hash` | refused | 2 | |
@@ -27,7 +36,13 @@ local validation, **and** safe-continue-not-proven refuses (Exact `session_busy`
 | `dialogue_unknown` | refused | 2 | safe-continue-not-proven |
 | `session_login_not_implemented` | refused | 2 | stub until gotd login |
 | `bot_create_not_implemented` | refused | 2 | stub until BotFather dialogue |
-| `catalog_run_not_implemented` | refused | 2 | stub until catalog mint |
+| `catalog_completed` | success | 0 | live catalog sequential mint done |
+| `catalog_tip_unreadable` | refused | 2 | corrupt/missing catalog tip (unproven) |
+| `catalog_resume_ambiguous` | refused | 2 | multiple unfinished catalog tips |
+| `catalog_remint_denied` | refused | 2 | prior successful mint still in new catalog |
+| `catalog_new_execution_required` | refused | 2 | need Explicit `--new-execution` after prior tip |
+| `catalog_sink_plan_mismatch` | refused | 2 | unfinished tip sink_plan ≠ preflight |
+| `live_botfather_required` | refused | 2 | live BotFather without Explicit opt-in |
 | `envelope_invariant` | failed | 1 | internal envelope construction breach |
 | `telegram_rpc` | failed | 3 | external Telegram RPC |
 | `telegram_flood` | failed | 3 | external flood/wait |

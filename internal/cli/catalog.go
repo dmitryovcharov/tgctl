@@ -1,10 +1,9 @@
 package cli
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
+	"tgctl/internal/catalog"
 	"tgctl/internal/envelope"
 )
 
@@ -27,58 +26,40 @@ func newCatalogRunCmd(s Streams) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run [file]",
 		Short: "Run a mint catalog",
-		Args: func(cmd *cobra.Command, args []string) error {
-			dry, err := cmd.Flags().GetBool("dry-run")
-			if err != nil {
-				return err
-			}
-			if dry {
-				if len(args) > 1 {
-					return fmt.Errorf("accepts at most one catalog file")
-				}
-				return nil
-			}
-			return cobra.ExactArgs(1)(cmd, args)
-		},
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_ = newExecution // reserved for later catalog execution feature
 			if dryRun {
-				if len(args) == 1 {
-					cf, err := LoadCatalog(args[0])
-					if err == nil {
-						if code := ValidateSinkXor(cf, sinkTemplate); code != "" {
-							msg := "catalog sink contract violated"
-							switch code {
-							case "sink_xor_violation":
-								msg = "strict xor: --sink-template cannot mix with per-row sink"
-							case "missing_sink":
-								msg = "each row needs sink, or pass --sink-template for all rows"
-							case "invalid_args":
-								msg = "catalog bots list is empty"
-							}
-							return writeResult(s, asJSON, envelope.StatusRefused, code, msg, false)
-						}
-						Warn(s, "dry-run: catalog local validation only")
-						plan := fmt.Sprintf("dry-run plan: catalog file=%q rows=%d sink_template=%q",
-							args[0], len(cf.Bots), sinkTemplate)
-						return writeResult(s, asJSON, envelope.StatusSuccess, "dry_run_plan", plan, false)
-					}
-					// Unreadable/non-JSON file: Closed baseline Exact allow for dry-run stub.
-				}
-				Warn(s, "dry-run: catalog stub")
-				return writeResult(s, asJSON, envelope.StatusSuccess, "dry_run_plan",
-					"dry-run: catalog local validation OK", false)
+				return runCatalogDryRun(s, asJSON, args, sinkTemplate)
 			}
-			if _, code := requireSessionCreds(s, asJSON); code != 0 {
+			creds, code := requireSessionCreds(s, asJSON)
+			if code != 0 {
 				return errExit{code}
 			}
-			return writeResult(s, asJSON, envelope.StatusRefused, "catalog_run_not_implemented",
-				"catalog run is not implemented yet (creds OK)", false)
+			return runCatalogLive(cmd.Context(), s, asJSON, args[0], sinkTemplate, newExecution, creds)
 		},
 	}
-	cmd.Flags().StringVar(&sinkTemplate, "sink-template", "", "sink template applied to all rows")
+	cmd.Flags().StringVar(&sinkTemplate, "sink-template", "", "sink template applied to all rows (Exact {u}|{n})")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "local validation + plan only (no MTProto)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "emit CLI envelope JSON on stdout")
 	cmd.Flags().BoolVar(&newExecution, "new-execution", false, "force a new catalog execution id")
 	return cmd
+}
+
+func runCatalogDryRun(s Streams, asJSON bool, args []string, sinkTemplate string) error {
+	// Must 4: dry-run = full preflight + deterministic plan. Catalog file is
+	// required (Deny success stub when preflight never ran). Still no creds/session.
+	if len(args) != 1 {
+		return writeResult(s, asJSON, envelope.StatusRefused, catalog.CodeInvalidArgs,
+			"catalog file required for dry-run preflight", false)
+	}
+	cf, err := catalog.LoadJSON(args[0])
+	if err != nil {
+		return writeResult(s, asJSON, envelope.StatusRefused, catalog.CodeOf(err), err.Error(), false)
+	}
+	plan, err := catalog.DryRunPlan(cf, sinkTemplate)
+	if err != nil {
+		return writeResult(s, asJSON, envelope.StatusRefused, catalog.CodeOf(err), err.Error(), false)
+	}
+	Warn(s, "dry-run: catalog full preflight only (no session lock / no durable mutate)")
+	return writeResult(s, asJSON, envelope.StatusSuccess, catalog.CodeDryRunPlan, plan, false)
 }
