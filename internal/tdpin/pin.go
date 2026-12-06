@@ -4,7 +4,13 @@ package tdpin
 
 import (
 	_ "github.com/gotd/td/telegram"
+	_ "github.com/gotd/td/telegram/updates"
+
+	"tgctl/internal/gotdinbox"
 )
 
 // ModulePath is the pinned gotd module path (cite/tests).
-const ModulePath = "github.com/gotd/td"
+const ModulePath = gotdinbox.ModulePath
+
+// ExactVersion is the spike-locked gotd/td version (Must match go.mod).
+const ExactVersion = gotdinbox.ExactPin
