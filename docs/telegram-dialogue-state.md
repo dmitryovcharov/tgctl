@@ -1,0 +1,45 @@
+# Telegram dialogue state (v1)
+
+Durable **operation journal** + **update inbox** own BotFather mint progress.
+`operation_id` is internal only — Telegram bind uses peer + message IDs.
+
+## Exact states
+
+`idle` · `send_pending` · `await_name` · `await_username` · `pending_result` · `completed` · `dialogue_unknown` · `failed`
+
+**Deny** open `await_*` family / undocumented journal values / skipping durable `idle`.
+
+## Transitions (v1)
+
+| From | To | Gate |
+|------|-----|------|
+| (none) | `idle` | Create only |
+| `idle` | `send_pending` | First send intent persisted |
+| `send_pending` | `await_name` / `await_username` / `pending_result` / `dialogue_unknown` / `failed` | Proven dialogue step or terminal |
+| `await_name` | `await_username` / `dialogue_unknown` / `failed` | |
+| `await_username` | `pending_result` / `dialogue_unknown` / `failed` | |
+| `pending_result` | `completed` / `dialogue_unknown` | After sink delivery success / unproven |
+| `dialogue_unknown` | `failed` / `completed` | **Manual** resolve only |
+| `failed` / `completed` | — | Terminal for that `operation_id` |
+
+## Journal durability (POSIX)
+
+- Parent dir mode Exact **0700**; journal file Exact **0600**.
+- Commit = write + `fsync` file + `fsync` parent dir.
+- Format: NDJSON records (`schema_version=1`); tip = last intact line.
+- Torn/partial last line → keep prior tip; further Advance → Exact `journal_torn` until manual resolve.
+- Unsupported durability platform → refuse Open/Advance (`journal_durability_unsupported`).
+
+## Send intent
+
+Immutable tuple `{peer, message, random_id, operation_id, step}` (+ optional `message_id` / `rpc_started`).
+After restart in `send_pending`: proven not-started → start once; maybe-started → retry **only** identical `random_id` (**Deny** new id / new `/newbot`).
+
+## Inbox (Closed spike)
+
+Receive → durable Append → **only then** cursor advance → idempotent process → op-journal → inbox done.
+`StopOnApplyError=true`. Persist `random_id→message_id`. BotFather-private update types: private-chat message updates from the BotFather peer only (Exact peer bind — Deny text-only).
+
+## Delivery contract
+
+`pending_result` Must be durable before any sink `Deliver`. Sink bytes land in a later feature; this package owns the interface + `completed` recording.
