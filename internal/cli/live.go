@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 
 	"tgctl/internal/bfparser"
@@ -14,12 +15,31 @@ import (
 	"tgctl/internal/usersession"
 )
 
+const (
+	// EnvLiveBotFather is the Explicit opt-in for real gotd BotFather traffic.
+	// Default CI Must not set this — Deny requiring live Telegram in tests.
+	EnvLiveBotFather = "TGCTL_LIVE_BOTFATHER"
+	// CodeLiveBotFatherRequired is refused when gotd would run without opt-in.
+	CodeLiveBotFatherRequired = "live_botfather_required"
+)
+
 // testLiveExchange, when non-nil, replaces gotd BotFather transport (tests only).
 var testLiveExchange newbot.Exchange
 
 // SetTestLiveExchange injects a non-gotd Exchange for tests (nil clears).
 func SetTestLiveExchange(x newbot.Exchange) {
 	testLiveExchange = x
+}
+
+// liveBotFatherOptIn reports Explicit env gate for real MTProto BotFather.
+func liveBotFatherOptIn() bool {
+	v := strings.TrimSpace(os.Getenv(EnvLiveBotFather))
+	switch strings.ToLower(v) {
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
 }
 
 // runLiveBotCreate opens the durable journal and drives dialogue → Closed sink → completed.
@@ -67,10 +87,16 @@ func runLiveBotCreate(
 	}
 
 	if testLiveExchange != nil {
+		// CI / harness inject — no live Telegram, no TGCTL_LIVE_BOTFATHER required.
 		if err := drive(ctx, testLiveExchange); err != nil {
 			return writeResult(s, asJSON, envelope.StatusRefused, dialogueCode(err), err.Error(), false)
 		}
 		return emitBotCreated(s, asJSON, prep, opID)
+	}
+
+	if !liveBotFatherOptIn() {
+		return writeResult(s, asJSON, envelope.StatusRefused, CodeLiveBotFatherRequired,
+			"live BotFather Requires Explicit "+EnvLiveBotFather+"=1 (default CI Denies live Telegram)", false)
 	}
 
 	if err := withGotdExchange(ctx, creds, drive); err != nil {

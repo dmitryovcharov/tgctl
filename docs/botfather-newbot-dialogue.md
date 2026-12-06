@@ -51,4 +51,5 @@ Runs without session / `TELEGRAM_API_*`: local validate + deterministic plan tra
 - **Deny** classify while `pending_result`; **Deny** auto `/newbot` while `dialogue_unknown`
 
 Live path: durable ops journal → `Drive` (Exchange RoundTrip) → Closed sink deliver → `completed`.  
-Production Exchange = gotd (`TGCTL_BOTFATHER_PEER` May override); tests inject `ScriptedExchange`.
+Production Exchange = gotd; Requires Explicit `TGCTL_LIVE_BOTFATHER=1` (see `bot-mint-single-e2e`).  
+`TGCTL_BOTFATHER_PEER` May override peer; tests inject `ScriptedExchange` (bypasses live opt-in).
