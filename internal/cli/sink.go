@@ -1,31 +1,19 @@
 package cli
 
-import (
-	"strings"
-)
+import "tgctl/internal/secretsink"
 
-// Sink kinds (cli-output-contract) — unknown → Exact unknown_sink.
+// Sink kinds (cli-output-contract) — SSOT delegated to secretsink (Must 1).
 const (
-	SinkStdoutJSON = "stdout-json"
-	SinkFilePrefix = "file:"
+	SinkStdoutJSON = secretsink.KindStdoutJSON
+	SinkFilePrefix = secretsink.FilePrefix
 )
 
 // ParseSink validates and normalizes a sink string.
 // Returns kind ("stdout-json"|"file"), path (file only), or refuse reason.
 func ParseSink(raw string) (kind, path, refuse string) {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return "", "", "invalid_args"
+	k, p, err := secretsink.Parse(raw)
+	if err != nil {
+		return "", "", secretsink.CodeOf(err)
 	}
-	if s == SinkStdoutJSON {
-		return SinkStdoutJSON, "", ""
-	}
-	if strings.HasPrefix(s, SinkFilePrefix) {
-		p := strings.TrimSpace(strings.TrimPrefix(s, SinkFilePrefix))
-		if p == "" {
-			return "", "", "invalid_args"
-		}
-		return "file", p, ""
-	}
-	return "", "", "unknown_sink"
+	return k, p, ""
 }

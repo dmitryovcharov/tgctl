@@ -3,8 +3,10 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 
 	"tgctl/internal/envelope"
+	"tgctl/internal/secretsink"
 )
 
 // Warn writes a diagnostic line to stderr only (Deny leaking into JSON stdout).
@@ -47,17 +49,24 @@ type CreateResult struct {
 	Token       string
 }
 
-// EmitCreateResult applies format-vs-sink roles (Must 3):
-//   - file: → CLI envelope without token in data; respects --json for format
-//   - stdout-json → forces JSON envelope with token + operation_id (ignore --json);
-//     stderr disclosure WARN; at-least-once (Deny exactly-once naming)
+// EmitCreateResult applies format-vs-sink roles:
+//   - file: → secretsink.FileSink publish; CLI envelope without token in data
+//   - stdout-json → secretsink.StdoutJSONSink (one JSON envelope + WARN; ignore --json)
 func EmitCreateResult(s Streams, sink string, asJSON bool, r CreateResult) (int, error) {
-	kind, _, refuse := ParseSink(sink)
+	kind, path, refuse := ParseSink(sink)
 	if refuse != "" {
 		return 0, writeResult(s, asJSON, envelope.StatusRefused, refuse, "invalid sink", false)
 	}
 	switch kind {
-	case "file":
+	case secretsink.KindFile:
+		fs := &secretsink.FileSink{Path: path}
+		if err := fs.Deliver(r.OperationID, r.Username, r.Token); err != nil {
+			code := secretsink.CodeOf(err)
+			if code == "" {
+				code = secretsink.CodeWriteFailed
+			}
+			return 0, writeResult(s, asJSON, envelope.StatusRefused, code, "file sink deliver failed", false)
+		}
 		data, err := json.Marshal(map[string]string{
 			"operation_id": r.OperationID,
 			"username":     r.Username,
@@ -67,19 +76,42 @@ func EmitCreateResult(s Streams, sink string, asJSON bool, r CreateResult) (int,
 			return emitResult(s, true, envelope.StatusFailed, "envelope_invariant", "marshal create data", false, nil), nil
 		}
 		return emitResult(s, asJSON, envelope.StatusSuccess, "bot_created", "bot create delivered to file sink", false, data), nil
-	case SinkStdoutJSON:
-		Warn(s, "stdout-json sink discloses token on stdout (at-least-once; consumer dedupes by operation_id)")
-		data, err := json.Marshal(map[string]string{
-			"operation_id": r.OperationID,
-			"username":     r.Username,
-			"token":        r.Token,
-		})
-		if err != nil {
-			return emitResult(s, true, envelope.StatusFailed, "envelope_invariant", "marshal create data", false, nil), nil
+	case secretsink.KindStdoutJSON:
+		// Count bytes so a failed Deliver that already touched stdout cannot
+		// emit a second envelope (exactly-one JSON contract).
+		cw := &countingWriter{w: s.Out}
+		ss := &secretsink.StdoutJSONSink{Out: cw, Err: s.Err}
+		if err := ss.Deliver(r.OperationID, r.Username, r.Token); err != nil {
+			code := secretsink.CodeOf(err)
+			if code == "" {
+				code = secretsink.CodeWriteFailed
+			}
+			if cw.n > 0 {
+				// Partial/torn success payload already on the wire — Deny
+				// second envelope (refuse or otherwise) on the same stream.
+				Warn(s, "stdout-json deliver failed after partial stdout write; no second envelope")
+				return 0, errExit{envelope.ExitFor(envelope.StatusRefused, code)}
+			}
+			// Zero bytes written: emit Exactly one forced-JSON refuse
+			// (independent of --json).
+			return 0, writeResult(s, true, envelope.StatusRefused, code, "stdout-json sink deliver failed", false)
 		}
-		// Force JSON independent of --json.
-		return emitResult(s, true, envelope.StatusSuccess, "bot_created", "bot create delivered to stdout-json sink", false, data), nil
+		return 0, nil
 	default:
-		return 0, writeResult(s, asJSON, envelope.StatusRefused, "unknown_sink", "invalid sink", false)
+		return 0, writeResult(s, asJSON, envelope.StatusRefused, secretsink.CodeUnknownSink, "invalid sink", false)
 	}
+}
+
+// countingWriter tracks how many bytes reached the underlying writer.
+type countingWriter struct {
+	w io.Writer
+	n int
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	if n > 0 {
+		c.n += n
+	}
+	return n, err
 }
