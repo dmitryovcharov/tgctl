@@ -1,6 +1,7 @@
 package dialogue
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 )
@@ -17,7 +18,8 @@ type SendIntent struct {
 }
 
 // intentFingerprintJSON is the Exact injective encoding of immutable send fields.
-// JSON string escaping Denies \x1f delimiter ambiguity across peer/message.
+// String fields are base64 of Exact bytes — Deny json.Marshal U+FFFD collapse and
+// \x1f delimiter ambiguity across peer/message.
 type intentFingerprintJSON struct {
 	OperationID string `json:"operation_id"`
 	Step        string `json:"step"`
@@ -36,13 +38,13 @@ func (a SendIntent) SameTuple(b SendIntent) bool {
 }
 
 // Fingerprint is the durable identity of one intent for random_id uniqueness.
-// Canonical JSON — Deny delimiter-ambiguous string joins.
 func (a SendIntent) Fingerprint() string {
+	b64 := base64.RawStdEncoding.EncodeToString
 	raw, err := json.Marshal(intentFingerprintJSON{
-		OperationID: a.OperationID,
-		Step:        a.Step,
-		Peer:        a.Peer,
-		Message:     a.Message,
+		OperationID: b64([]byte(a.OperationID)),
+		Step:        b64([]byte(a.Step)),
+		Peer:        b64([]byte(a.Peer)),
+		Message:     b64([]byte(a.Message)),
 		RandomID:    a.RandomID,
 	})
 	if err != nil {
@@ -50,6 +52,60 @@ func (a SendIntent) Fingerprint() string {
 		return ""
 	}
 	return string(raw)
+}
+
+// outboundSendStates are tips that may carry a durable outbound SendIntent.
+func outboundSendStates(st State) bool {
+	switch st {
+	case StateSendPending, StateAwaitName, StateAwaitUsername:
+		return true
+	default:
+		return false
+	}
+}
+
+// BindOutbound persists Exact send intent on await_name|await_username tip before
+// network (BeginSend remains idle→send_pending only). Idempotent for SameTuple;
+// replaces a prior step's intent after Reserve.
+func (j *Journal) BindOutbound(intent SendIntent, ids *AccountRandomIDs) error {
+	if j.torn {
+		return refuse(CodeTorn, "torn journal tip; manual resolve required")
+	}
+	switch j.tip.State {
+	case StateAwaitName, StateAwaitUsername:
+		// ok
+	default:
+		return refuse(CodeTransitionInvalid, "BindOutbound requires await_name|await_username")
+	}
+	if strings.TrimSpace(intent.OperationID) == "" || intent.OperationID != j.tip.OperationID {
+		return refuse(CodeUnfinished, "send intent operation_id mismatch")
+	}
+	if intent.RandomID == 0 {
+		return refuse(CodeRandomIDReuse, "random_id required")
+	}
+	if strings.TrimSpace(intent.Step) == "" || strings.TrimSpace(intent.Peer) == "" {
+		return refuse(CodeTransitionInvalid, "send intent peer/step required")
+	}
+	if ids == nil {
+		return refuse(CodeRandomIDCollision, "account random_id registry required")
+	}
+	if j.tip.SendIntent != nil && j.tip.SendIntent.SameTuple(intent) {
+		return nil
+	}
+	if err := ids.Reserve(intent); err != nil {
+		return err
+	}
+	next := j.tip
+	next.Seq = j.tip.Seq + 1
+	next.SchemaVersion = schemaVersion
+	si := intent
+	si.RPCStarted = false
+	next.SendIntent = &si
+	if err := j.appendCommit(next); err != nil {
+		return err
+	}
+	j.tip = next
+	return nil
 }
 
 // BeginSend advances idle→send_pending after reserving random_id and durable-storing the intent.
@@ -87,8 +143,8 @@ func ResumeSend(tip State, stored, attempt SendIntent, outcomeKnown bool) error 
 	if tip == StateDialogueUnknown {
 		return refuse(CodeDialogueUnknown, "manual resolve required before new send")
 	}
-	if tip != StateSendPending {
-		return refuse(CodeTransitionInvalid, "resume send requires send_pending")
+	if !outboundSendStates(tip) {
+		return refuse(CodeTransitionInvalid, "resume send requires send_pending|await_*")
 	}
 	if !stored.SameTuple(attempt) {
 		return refuse(CodeRandomIDReuse, "send intent tuple mismatch vs durable stored")
@@ -102,7 +158,8 @@ func ResumeSend(tip State, stored, attempt SendIntent, outcomeKnown bool) error 
 	return nil
 }
 
-// ResumeSend recovers send_pending after restart with Exact one-shot first start.
+// ResumeSend recovers outbound send after restart with Exact one-shot first start.
+// Applies to send_pending|await_name|await_username tips with durable SendIntent.
 // Proven not-started (!RPCStarted) → authorize once and durable-set RPCStarted.
 // Already started → identical tuple retry only when outcomeKnown.
 func (j *Journal) ResumeSend(attempt SendIntent, outcomeKnown bool) error {
@@ -112,15 +169,15 @@ func (j *Journal) ResumeSend(attempt SendIntent, outcomeKnown bool) error {
 	if j.tip.State == StateDialogueUnknown {
 		return refuse(CodeDialogueUnknown, "manual resolve required before new send")
 	}
-	if j.tip.State != StateSendPending || j.tip.SendIntent == nil {
-		return refuse(CodeTransitionInvalid, "resume send requires send_pending intent")
+	if !outboundSendStates(j.tip.State) || j.tip.SendIntent == nil {
+		return refuse(CodeTransitionInvalid, "resume send requires send_pending|await_* intent")
 	}
 	stored := *j.tip.SendIntent
 	if !stored.SameTuple(attempt) {
 		return refuse(CodeRandomIDReuse, "send intent tuple mismatch vs durable stored")
 	}
 	if !outcomeKnown {
-		// Durable dialogue_unknown — Deny leaving tip in send_pending for retry.
+		// Durable dialogue_unknown — Deny leaving tip in unresolved send for retry.
 		if err := j.MarkUnproven(); err != nil {
 			return err
 		}

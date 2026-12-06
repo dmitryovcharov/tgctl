@@ -34,8 +34,9 @@ Durable **operation journal** + **update inbox** own BotFather mint progress.
 
 Immutable tuple `{peer, message, random_id, operation_id, step}` (+ optional `message_id` / `rpc_started`).
 `random_id` is unique **per account** across intents via durable `AccountRandomIDs` registry keyed by Exact intent fingerprint (**Deny** same-id different step/op; identical intent retry idempotent).
-`BeginSend` durable-stores the intent on the journal tip before network.
-After restart in `send_pending`: Exact stored tuple Must match; `outcomeKnown=false` → `dialogue_unknown`.
+`BeginSend` durable-stores the intent on the journal tip before network (`idle`→`send_pending`).
+`BindOutbound` binds Exact intent on `await_name`|`await_username` before those steps' network send (replaces prior step intent after Reserve; SameTuple idempotent).
+After restart in `send_pending`|`await_*`: Exact stored tuple Must match; `outcomeKnown=false` → `dialogue_unknown`.
 Proven not-started → `Journal.ResumeSend` authorizes **once** and durable-sets `RPCStarted` (free `ResumeSend` refuses unmarked first-start — Deny repeated nil). Already-started → identical tuple retry only.
 
 ## Inbox (Closed spike)
@@ -46,3 +47,5 @@ Receive → durable Append → **only then** cursor advance → idempotent proce
 ## Delivery contract
 
 `pending_result` Must be durable before any sink `Deliver`. Sink bytes land in a later feature; this package owns the interface + `completed` recording.
+
+While tip is `pending_result`, journal record Must carry durable `pending` `{operation_id, username, token}` so delivery-only retry survives restart (**Deny** memory-only token). After successful `Deliver` → `completed`, tip clears `pending` (prior NDJSON lines may still hold the secret under Exact 0600).

@@ -43,13 +43,33 @@ type PendingResult struct {
 }
 
 // DeliverAfterPending publishes via Sink only when tip is durable pending_result.
-// On sink success, advances to completed.
+// On sink success, advances to completed (clears tip Pending after publish).
+// Delivery identity is Exact tip.Pending when present — caller Prep/args cannot
+// override username/token (delivery-only retry SSOT).
 func (j *Journal) DeliverAfterPending(sink Sink, pr PendingResult) error {
 	if j.tip.State != StatePendingResult {
 		return refuse(CodePendingRequired, "pending_result must be durable before publish")
 	}
-	if strings.TrimSpace(pr.OperationID) == "" || pr.OperationID != j.tip.OperationID {
+	if strings.TrimSpace(pr.OperationID) == "" {
+		pr.OperationID = j.tip.OperationID
+	}
+	if pr.OperationID != j.tip.OperationID {
 		return refuse(CodeUnfinished, "pending result operation_id mismatch")
+	}
+	if j.tip.Pending == nil || strings.TrimSpace(j.tip.Pending.Token) == "" ||
+		strings.TrimSpace(j.tip.Pending.Username) == "" {
+		return refuse(CodePendingRequired, "durable pending username+token required for delivery-only retry")
+	}
+	if strings.TrimSpace(pr.Username) != "" && pr.Username != j.tip.Pending.Username {
+		return refuse(CodePendingRequired, "caller username mismatches durable pending (Deny override)")
+	}
+	if strings.TrimSpace(pr.Token) != "" && pr.Token != j.tip.Pending.Token {
+		return refuse(CodePendingRequired, "caller token mismatches durable pending (Deny override)")
+	}
+	pr.Username = j.tip.Pending.Username
+	pr.Token = j.tip.Pending.Token
+	if strings.TrimSpace(j.tip.Pending.OperationID) != "" {
+		pr.OperationID = j.tip.Pending.OperationID
 	}
 	if sink == nil {
 		return refuse(CodePendingRequired, "sink required")
@@ -57,7 +77,9 @@ func (j *Journal) DeliverAfterPending(sink Sink, pr PendingResult) error {
 	if err := sink.Deliver(pr.OperationID, pr.Username, pr.Token); err != nil {
 		return err
 	}
-	return j.Advance(StateCompleted, nil)
+	return j.Advance(StateCompleted, func(r *Record) {
+		r.Pending = nil
+	})
 }
 
 // MemSink is a test sink (not a product secret store).

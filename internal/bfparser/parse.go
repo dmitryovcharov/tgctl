@@ -79,7 +79,7 @@ func extractSuccess(text, requested string) Result {
 		return Result{Class: ClassTokenParseFailed}
 	}
 	observed := observedUsername(text)
-	if normalizeUsername(observed) != normalizeUsername(requested) {
+	if NormalizeUsername(observed) != NormalizeUsername(requested) {
 		return Result{
 			Class:            ClassBotIdentityMismatch,
 			ObservedUsername: observed,
@@ -113,9 +113,10 @@ func observedUsername(text string) string {
 	return m[1]
 }
 
-// normalizeUsername strips a leading @ and Unicode-casefolds.
+// NormalizeUsername strips a leading @ and Unicode-casefolds.
 // Empty stays empty (mismatch vs any non-empty requested).
-func normalizeUsername(u string) string {
+// SSOT for bot-create resume key + success identity compare (Must: one normalize fn).
+func NormalizeUsername(u string) string {
 	u = strings.TrimSpace(u)
 	u = strings.TrimPrefix(u, "@")
 	var b strings.Builder

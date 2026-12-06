@@ -26,6 +26,9 @@ type Record struct {
 	ResumeKey     string            `json:"resume_key,omitempty"`
 	Sink          string            `json:"sink,omitempty"`
 	SendIntent    *SendIntent       `json:"send_intent,omitempty"`
+	// Pending holds mint success payload while state==pending_result so
+	// delivery-only retry survives process restart (Deny memory-only token).
+	Pending       *PendingResult    `json:"pending,omitempty"`
 	Seq           int               `json:"seq"`
 	ProvenNoMint  bool              `json:"proven_no_mint,omitempty"`
 	ManualResolve bool              `json:"manual_resolve,omitempty"`

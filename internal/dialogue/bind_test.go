@@ -42,13 +42,15 @@ func TestDeliverCompletes(t *testing.T) {
 	}, mustIDs(t)); err != nil {
 		t.Fatal(err)
 	}
-	if err := j.Advance(dialogue.StatePendingResult, nil); err != nil {
+	if err := j.Advance(dialogue.StatePendingResult, func(r *dialogue.Record) {
+		r.Pending = &dialogue.PendingResult{
+			OperationID: "op-1", Username: "a_bot", Token: "12345:AAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		}
+	}); err != nil {
 		t.Fatal(err)
 	}
 	sink := &dialogue.MemSink{}
-	if err := j.DeliverAfterPending(sink, dialogue.PendingResult{
-		OperationID: "op-1", Username: "a_bot", Token: "12345:AAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-	}); err != nil {
+	if err := j.DeliverAfterPending(sink, dialogue.PendingResult{OperationID: "op-1"}); err != nil {
 		t.Fatal(err)
 	}
 	if j.Tip().State != dialogue.StateCompleted {
