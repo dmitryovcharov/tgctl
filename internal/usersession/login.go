@@ -3,6 +3,7 @@ package usersession
 import (
 	"context"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -36,6 +37,10 @@ type Options struct {
 	DryRun      bool
 	Interactive bool // false → refuse when interactive input would be required
 	Prompt      Prompt
+	// ForceUnlock journals Explicit --force-unlock intent (Cannot steal live flock).
+	ForceUnlock bool
+	// Journal is where force-unlock lines go (default stderr).
+	Journal io.Writer
 	// RunAuth, when non-nil, replaces the live gotd auth dial (tests inject).
 	RunAuth func(ctx context.Context, apiID int, apiHash string, storage session.Storage, p Prompt) error
 }
@@ -73,6 +78,7 @@ func Login(ctx context.Context, opt Options) Result {
 	}
 
 	if opt.DryRun {
+		// Must not require or hold the session lock (no MTProto).
 		class, err := Inspect(ctx, r)
 		if err != nil {
 			return refusePath(err)
@@ -84,10 +90,24 @@ func Login(ctx context.Context, opt Options) Result {
 		}
 	}
 
+	if opt.ForceUnlock {
+		WriteForceUnlockJournal(opt.Journal, r.AbsFile)
+	}
+
 	class, err := Prepare(ctx, r)
 	if err != nil {
 		return refusePath(err)
 	}
+
+	// Single-writer lock before reuse or MTProto (Deny concurrent dialogue share).
+	lock, err := AcquireSessionLock(r)
+	if err != nil {
+		if CodeOf(err) == RefuseBusy {
+			return Result{Status: "refused", Code: RefuseBusy, Message: "session lock held by another process"}
+		}
+		return refusePath(err)
+	}
+	defer lock.Release()
 
 	switch class {
 	case SessionCorrupt:

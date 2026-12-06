@@ -27,6 +27,15 @@
 - Deny hanging on ordinary stdin; Deny logging login code / 2FA / session material into envelopes.
 - `tgctl session login --dry-run` validates policy **without** creating/modifying the session file (or its parent dir).
 
+## Session concurrency lock (`feature:session-concurrency-lock`)
+
+- Non-dry-run `session login` acquires POSIX **`flock`** (`LOCK_EX|LOCK_NB`) on
+  `<session-basename>.lock` under the verified session dir **before** reuse/MTProto.
+- Held → Exact `session_busy` exit **2**. Deny PID-file-only as sole safety.
+- Lock releases on fd close / process exit (OS Prefer).
+- `--force-unlock` journals Explicit operator intent on stderr; **cannot** steal a
+  live flock. May: Windows `LockFileEx` note (not implemented in this slice).
+
 ## Live auth
 
 `usersession.Login` runs `telegram.Client` + `auth.NewFlow` on Exact gotd pin when interactive and session absent. Auth RPC failures map to Exact codes (`auth_phone_code_invalid` · `auth_password_invalid` · `auth_failed`) — Deny silent retry.

@@ -24,8 +24,9 @@ func newSessionCmd(s Streams) *cobra.Command {
 
 func newSessionLoginCmd(s Streams) *cobra.Command {
 	var (
-		asJSON bool
-		dryRun bool
+		asJSON      bool
+		dryRun      bool
+		forceUnlock bool
 	)
 	cmd := &cobra.Command{
 		Use:   "login",
@@ -58,6 +59,8 @@ func newSessionLoginCmd(s Streams) *cobra.Command {
 			res := usersession.Login(ctx, usersession.Options{
 				Creds:       creds,
 				DryRun:      dryRun,
+				ForceUnlock: forceUnlock,
+				Journal:     s.Err,
 				Interactive: usersession.StdinIsTTY(),
 				Prompt:      ttyPrompt{errOut: s.Err},
 			})
@@ -73,6 +76,7 @@ func newSessionLoginCmd(s Streams) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "emit CLI envelope JSON on stdout")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "validate creds/path policy without creating or modifying the session file")
+	cmd.Flags().BoolVar(&forceUnlock, "force-unlock", false, "journal Explicit unlock intent (cannot steal a live flock; OS releases on process exit)")
 	return cmd
 }
 
