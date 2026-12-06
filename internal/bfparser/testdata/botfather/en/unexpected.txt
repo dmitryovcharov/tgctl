@@ -1,0 +1,1 @@
+Here is a random BotFather tip that is not part of the /newbot dialogue.

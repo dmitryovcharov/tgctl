@@ -1,0 +1,7 @@
+Done! Congratulations on your new bot. You will find it at t.me/ExampleMintBot. You can now add a description, about section and profile picture for your bot, see /help for a list of commands.
+
+Use this token to access the HTTP API:
+1234567890:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw
+9999999999:BBHdqTcvCH1vGWJxfSeofSAs0K5PALDsbx
+
+Keep your token secure and store it safely, it can be used by anyone to control your bot.
