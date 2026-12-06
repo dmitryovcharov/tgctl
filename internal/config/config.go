@@ -8,11 +8,14 @@ import (
 
 // Env keys (SSOT — documented in .env.example).
 const (
-	EnvAPIID      = "TELEGRAM_API_ID"
-	EnvAPIHash    = "TELEGRAM_API_HASH"
+	EnvAPIID       = "TELEGRAM_API_ID"
+	EnvAPIHash     = "TELEGRAM_API_HASH"
 	EnvSessionPath = "TELEGRAM_SESSION_PATH"
 )
 
+// DefaultSessionPath is used when TELEGRAM_SESSION_PATH is unset after dotenv.
+// Relative to process CWD; Must still pass usersession path safety.
+const DefaultSessionPath = ".tgctl/session.json"
 
 // Creds holds required MTProto API credentials after successful bind.
 type Creds struct {
@@ -30,11 +33,14 @@ const (
 
 // BindSessionCreds reads required creds from the process environment.
 // Whitespace-only values are empty (Deny silent normalize to “present”).
-// Session path is optional at baseline (documented default in .env.example).
+// Empty session path → DefaultSessionPath.
 func BindSessionCreds() (Creds, string) {
 	id := strings.TrimSpace(os.Getenv(EnvAPIID))
 	hash := strings.TrimSpace(os.Getenv(EnvAPIHash))
 	session := strings.TrimSpace(os.Getenv(EnvSessionPath))
+	if session == "" {
+		session = DefaultSessionPath
+	}
 
 	switch {
 	case id == "" && hash == "":

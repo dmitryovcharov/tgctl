@@ -1,12 +1,16 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"tgctl/internal/config"
 	"tgctl/internal/envelope"
+	"tgctl/internal/usersession"
 )
 
 func newSessionCmd(s Streams) *cobra.Command {
@@ -19,21 +23,68 @@ func newSessionCmd(s Streams) *cobra.Command {
 }
 
 func newSessionLoginCmd(s Streams) *cobra.Command {
-	var asJSON bool
+	var (
+		asJSON bool
+		dryRun bool
+	)
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Establish a durable user MTProto session (requires API credentials)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, code := requireSessionCreds(s, asJSON)
-			if code != 0 {
-				return errExit{code}
+			cwd, err := os.Getwd()
+			if err != nil {
+				return writeResult(s, asJSON, envelope.StatusFailed, "cwd_unavailable", "cannot resolve process CWD", false)
 			}
-			return writeResult(s, asJSON, envelope.StatusRefused, "session_login_not_implemented",
-				"session login is not implemented yet (creds OK)", false)
+			dotenv, err := config.ExactDotEnvPath(cwd)
+			if err != nil {
+				return writeResult(s, asJSON, envelope.StatusFailed, "cwd_unavailable", "cannot resolve Exact .env path", false)
+			}
+			if err := config.LoadExactDotEnv(dotenv, cwd); err != nil {
+				code := "dotenv_load_failed"
+				if err == config.ErrDotEnvPathNotExact || containsStr(err.Error(), "dotenv_path_not_exact") {
+					code = "dotenv_path_not_exact"
+				}
+				return writeResult(s, asJSON, envelope.StatusRefused, code, "Exact .env load refused", false)
+			}
+
+			creds, reason := config.BindSessionCreds()
+			if reason != "" {
+				return errExit{refuseMissingCreds(s, asJSON, reason)}
+			}
+
+			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Minute)
+			defer cancel()
+
+			res := usersession.Login(ctx, usersession.Options{
+				Creds:       creds,
+				DryRun:      dryRun,
+				Interactive: usersession.StdinIsTTY(),
+				Prompt:      ttyPrompt{errOut: s.Err},
+			})
+			st := envelope.StatusRefused
+			switch res.Status {
+			case "success":
+				st = envelope.StatusSuccess
+			case "failed":
+				st = envelope.StatusFailed
+			}
+			return writeResult(s, asJSON, st, res.Code, res.Message, false)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "emit CLI envelope JSON on stdout")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "validate creds/path policy without creating or modifying the session file")
 	return cmd
+}
+
+func containsStr(s, sub string) bool {
+	return len(sub) == 0 || (len(s) >= len(sub) && (func() bool {
+		for i := 0; i+len(sub) <= len(s); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	})())
 }
 
 // errExit lets Cobra stop without printing usage while ExecuteExit maps the code.
@@ -58,7 +109,6 @@ func ExecuteExit(args []string, streams ...Streams) int {
 	if ee, ok := err.(errExit); ok {
 		return ee.code
 	}
-	// Unknown subcommand / cobra parse → refused exit 2 (envelope JSON for automations).
 	return emitResult(s, true, envelope.StatusRefused, "invalid_args", err.Error(), false, nil)
 }
 
