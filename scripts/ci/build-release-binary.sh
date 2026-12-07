@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Shared Release/verify binary build — Exact CGO_ENABLED=0 + -trimpath + ldflags SemVer embed.
+# Shared Release/verify binary build — Exact CGO_ENABLED=0 + -trimpath +
+# ldflags: -s -w (strip) + SemVer/commit -X embeds (release-binary-strip).
 # Usage: build-release-binary.sh <out-path> [GOOS] [GOARCH]
 set -euo pipefail
 
@@ -28,9 +29,11 @@ if [[ "$sha" != "unknown" ]]; then
   fi
 fi
 
+# Single ldflags SSOT for verify + Release — Deny a second strip-only path.
+# -s/-w strip symbol/DWARF tables; -X embeds stay required.
 export CGO_ENABLED=0
 go build -trimpath \
-  -ldflags "-X tgctl/internal/buildinfo.Version=${ver} -X tgctl/internal/buildinfo.Commit=${sha}" \
+  -ldflags "-s -w -X tgctl/internal/buildinfo.Version=${ver} -X tgctl/internal/buildinfo.Commit=${sha}" \
   -o "$out" ./cmd/tgctl
 
 echo "ok: built ${out} (${GOOS}/${GOARCH}) version=${ver} commit=${sha}"
