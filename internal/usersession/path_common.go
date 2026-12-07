@@ -41,8 +41,12 @@ type Resolved struct {
 }
 
 // refuseDotDotComponents Deny ".." path segments before filepath.Clean/Abs.
+// Accepts both `/` and `\` so Windows-style paths are refused even when the
+// host Separator differs (Deny junction\.. lexical collapse).
 func refuseDotDotComponents(path string) error {
-	for _, part := range strings.Split(path, string(filepath.Separator)) {
+	norm := strings.ReplaceAll(path, `/`, string(filepath.Separator))
+	norm = strings.ReplaceAll(norm, `\`, string(filepath.Separator))
+	for _, part := range strings.Split(norm, string(filepath.Separator)) {
 		if part == ".." {
 			return pathRefuse(RefuseUnsafePath, "session path must not contain .. components")
 		}
@@ -50,8 +54,29 @@ func refuseDotDotComponents(path string) error {
 	return nil
 }
 
+// isWindowsDriveRelative reports bare X: and X:foo shapes (no rooted separator).
+// Exact refuse — Deny treating drive-relative (incl. bare C: = cwd on volume) as
+// rooted C:\… / cwd-join.
+func isWindowsDriveRelative(path string) bool {
+	norm := strings.ReplaceAll(path, `/`, `\`)
+	if len(norm) < 2 || norm[1] != ':' {
+		return false
+	}
+	// ASCII drive letter only (Windows drive-relative form).
+	d := norm[0]
+	if !((d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z')) {
+		return false
+	}
+	rest := norm[2:]
+	// Bare "C:" (rest empty) or "C:foo" (no leading \) — both drive-relative.
+	return rest == "" || !strings.HasPrefix(rest, `\`)
+}
+
 // absoluteNoDotDotJoin absolutizes without letting Clean erase ".." first.
 func absoluteNoDotDotJoin(sessionPath string) (string, error) {
+	if isWindowsDriveRelative(sessionPath) {
+		return "", pathRefuse(RefuseUnsafePath, "drive-relative path refused; require rooted volume path")
+	}
 	raw := sessionPath
 	if !filepath.IsAbs(raw) {
 		wd, err := os.Getwd()

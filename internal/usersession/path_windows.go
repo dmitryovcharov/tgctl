@@ -2,24 +2,101 @@
 
 package usersession
 
-import "context"
+import (
+	"context"
+	"errors"
 
-// Inspect Explicit-refuses on windows — Deny appearing to classify sessions
-// without unix openat/no-follow guarantees.
+	"github.com/gotd/td/session"
+	"golang.org/x/sys/windows"
+)
+
+// Inspect classifies an existing session using a handle-relative directory walk.
 func Inspect(ctx context.Context, r Resolved) (SessionClass, error) {
-	_, _ = ctx, r
-	return SessionAbsent, pathRefuse(RefuseUnsupportedWindows, "session inspect unsupported on windows (no openat/O_NOFOLLOW Equivalent)")
+	dir, err := openDirRelativeWalk(r.AbsDir)
+	if err != nil {
+		if isNotFoundNT(err) {
+			return SessionAbsent, nil
+		}
+		if CodeOf(err) != "" {
+			return SessionAbsent, err
+		}
+		return SessionAbsent, pathRefuse(RefuseUnsafePath, err.Error())
+	}
+	defer windows.CloseHandle(dir)
+	if err := refuseNTFSHandle(dir); err != nil {
+		return SessionAbsent, err
+	}
+	return classifyFileWindows(ctx, dir, r.Base)
 }
 
-// Prepare Explicit-refuses on windows — Deny mkdir/pathname fallbacks that look
-// like success without the unix session contract.
+// Prepare creates/validates the session directory (user-only ACL, no reparse)
+// and classifies an existing session file via held directory handle.
 func Prepare(ctx context.Context, r Resolved) (SessionClass, error) {
-	_, _ = ctx, r
-	return SessionAbsent, pathRefuse(RefuseUnsupportedWindows, "session prepare unsupported on windows (no openat/O_NOFOLLOW Equivalent)")
+	dir, err := ensureDirRelativeWalk(r.AbsDir)
+	if err != nil {
+		return SessionAbsent, err
+	}
+	defer windows.CloseHandle(dir)
+	if err := refuseNTFSHandle(dir); err != nil {
+		return SessionAbsent, err
+	}
+	return classifyFileWindows(ctx, dir, r.Base)
 }
 
-// EnsureFileMode0600 Explicit-refuses on windows — Deny weaker os.Chmod fallback.
+func classifyFileWindows(ctx context.Context, dir windows.Handle, base string) (SessionClass, error) {
+	storage := &BoundStorage{dir: dir, base: base, owned: false}
+	loader := session.Loader{Storage: storage}
+	data, err := loader.Load(ctx)
+	if err != nil {
+		if errors.Is(err, session.ErrNotFound) {
+			return SessionAbsent, nil
+		}
+		if CodeOf(err) != "" {
+			return SessionAbsent, err
+		}
+		raw, rerr := storage.LoadSession(ctx)
+		if rerr == nil && len(raw) == 0 {
+			return SessionCorrupt, pathRefuse(RefuseCorrupt, "existing session empty or ambiguous; Deny silent re-login")
+		}
+		if CodeOf(rerr) == RefuseReparse || CodeOf(rerr) == RefuseUnsafePath {
+			return SessionAbsent, rerr
+		}
+		return SessionCorrupt, pathRefuse(RefuseCorrupt, "session unreadable or ambiguous")
+	}
+	if data == nil {
+		return SessionAbsent, nil
+	}
+	return SessionValid, nil
+}
+
+// EnsureFileMode0600 applies user-only ACL on the session file via a relative open
+// from a held parent directory handle.
 func EnsureFileMode0600(path string) error {
-	_ = path
-	return pathRefuse(RefuseUnsupportedWindows, "session chmod-via-dirfd unsupported on windows")
+	r, err := Resolve(path)
+	if err != nil {
+		return err
+	}
+	dir, err := openDirRelativeWalk(r.AbsDir)
+	if err != nil {
+		if CodeOf(err) != "" {
+			return err
+		}
+		return pathRefuse(RefuseUnsafePath, err.Error())
+	}
+	defer windows.CloseHandle(dir)
+	if err := refuseNTFSHandle(dir); err != nil {
+		return err
+	}
+	h, err := openRelativeFile(dir, r.Base, false, false)
+	if err != nil {
+		if CodeOf(err) != "" {
+			return err
+		}
+		return pathRefuse(RefuseUnsafePath, err.Error())
+	}
+	defer windows.CloseHandle(h)
+	if err := refuseNonUserACL(h); err != nil {
+		return err
+	}
+	return applyUserOnlyACL(h)
 }

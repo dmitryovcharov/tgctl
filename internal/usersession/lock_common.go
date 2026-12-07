@@ -10,7 +10,7 @@ import (
 const RefuseBusy = "session_busy"
 
 // SessionLock is an OS advisory exclusive lock for one session path.
-// On unix: flock fd. On windows: AcquireSessionLock refuses (no Equivalent).
+// On unix: flock fd. On windows: exclusive open handle (share mode 0).
 type SessionLock struct {
 	fd   int
 	name string

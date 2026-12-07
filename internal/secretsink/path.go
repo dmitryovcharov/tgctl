@@ -3,6 +3,7 @@ package secretsink
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -15,12 +16,60 @@ type Resolved struct {
 }
 
 func refuseDotDotComponents(path string) error {
-	for _, part := range strings.Split(path, string(filepath.Separator)) {
+	// Accept both `/` and `\` (Deny junction\.. collapse when Separator differs).
+	norm := strings.ReplaceAll(path, `/`, string(filepath.Separator))
+	norm = strings.ReplaceAll(norm, `\`, string(filepath.Separator))
+	for _, part := range strings.Split(norm, string(filepath.Separator)) {
 		if part == ".." {
 			return refuse(CodePathUnsafe, "sink path must not contain .. components")
 		}
 	}
 	return nil
+}
+
+// isWindowsDriveRelative reports bare X: and X:foo shapes (no rooted separator).
+// Exact refuse — Deny treating drive-relative (incl. bare C: = cwd on volume) as
+// rooted C:\… / cwd-join.
+func isWindowsDriveRelative(path string) bool {
+	norm := strings.ReplaceAll(path, `/`, `\`)
+	if len(norm) < 2 || norm[1] != ':' {
+		return false
+	}
+	d := norm[0]
+	if !((d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z')) {
+		return false
+	}
+	rest := norm[2:]
+	// Bare "C:" (rest empty) or "C:foo" (no leading \) — both drive-relative.
+	return rest == "" || !strings.HasPrefix(rest, `\`)
+}
+
+// absoluteNoDotDotJoin absolutizes without letting Join/Clean erase ".." first
+// (Deny junction\.. lexical collapse before component walk).
+func absoluteNoDotDotJoin(raw string) (string, error) {
+	if isWindowsDriveRelative(raw) {
+		return "", refuse(CodePathUnsafe, "drive-relative path refused; require rooted volume path")
+	}
+	abs := raw
+	if !filepath.IsAbs(abs) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", refuse(CodePathUnsafe, "cannot resolve cwd")
+		}
+		if err := refuseDotDotComponents(wd); err != nil {
+			return "", err
+		}
+		abs = wd + string(filepath.Separator) + abs
+	}
+	if err := refuseDotDotComponents(abs); err != nil {
+		return "", err
+	}
+	if runtime.GOOS == "windows" {
+		// Deny filepath.Clean on Windows — would erase junction\.. before the
+		// held component walk if a ".." refuse were ever skipped.
+		return strings.ReplaceAll(abs, `/`, `\`), nil
+	}
+	return filepath.Clean(abs), nil
 }
 
 // ResolvePath absolutizes path without following symlinks for identity,
@@ -32,21 +81,10 @@ func ResolvePath(raw string) (Resolved, error) {
 	if err := refuseDotDotComponents(raw); err != nil {
 		return Resolved{}, err
 	}
-	abs := raw
-	if !filepath.IsAbs(abs) {
-		wd, err := os.Getwd()
-		if err != nil {
-			return Resolved{}, refuse(CodePathUnsafe, "cannot resolve cwd")
-		}
-		if err := refuseDotDotComponents(wd); err != nil {
-			return Resolved{}, err
-		}
-		abs = filepath.Join(wd, abs)
-	}
-	if err := refuseDotDotComponents(abs); err != nil {
+	abs, err := absoluteNoDotDotJoin(raw)
+	if err != nil {
 		return Resolved{}, err
 	}
-	abs = filepath.Clean(abs)
 	if abs == string(filepath.Separator) || abs == "." {
 		return Resolved{}, refuse(CodePathUnsafe, "sink path must not be filesystem root")
 	}
@@ -68,15 +106,20 @@ func ResolvePath(raw string) (Resolved, error) {
 	if !fi.IsDir() {
 		return Resolved{}, refuse(CodePathUnsafe, "sink parent is not a directory")
 	}
-	// Must 3: canonical existing parent — EvalSymlinks so macOS /var→/private/var
-	// (and similar) become a no-symlink walk target for dirfd openat.
-	canonParent, err := filepath.EvalSymlinks(parent)
-	if err != nil {
-		return Resolved{}, refuse(CodePathUnsafe, "cannot canonicalize sink parent")
+	canonParent := parent
+	if runtime.GOOS != "windows" {
+		// Unix: EvalSymlinks so macOS /var→/private/var becomes a no-symlink walk
+		// target for dirfd openat.
+		canonParent, err = filepath.EvalSymlinks(parent)
+		if err != nil {
+			return Resolved{}, refuse(CodePathUnsafe, "cannot canonicalize sink parent")
+		}
+		if err := refuseDotDotComponents(canonParent); err != nil {
+			return Resolved{}, err
+		}
 	}
-	if err := refuseDotDotComponents(canonParent); err != nil {
-		return Resolved{}, err
-	}
+	// Windows: Deny EvalSymlinks (follows junctions) — openSinkDirWalk validates
+	// reparse components on the held walk (Deny Clean/Eval collapse before walk).
 	absFile := filepath.Join(canonParent, base)
 	if err := refuseWorktree(absFile); err != nil {
 		return Resolved{}, err

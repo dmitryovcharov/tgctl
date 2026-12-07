@@ -18,8 +18,8 @@ Do **not** commit credentials, session files, operation journals, or token sinks
 | `TGCTL_LIVE_BOTFATHER=1` | Explicit env opt-in | live `bot create` / `catalog run` |
 | Writable dir for session + ops + sinks | outside git | durable state |
 
-**Platform:** live user-session + BotFather mint is **unix (macOS/Linux)**.  
-Windows Release builds ship `tgctl.exe` for version/pack readiness; session openat/flock seams **Explicit-refuse** (`session_unsupported_windows`). Do not use Windows for mint.
+**Platform:** live user-session + BotFather mint runs on **unix (macOS/Linux)** and **Windows**.  
+Windows uses a Distinct NT/Win32 contract (handle-relative path walk · exclusive lock handle · `file:` temp+flush+no-replace rename) — see [windows-session-security.md](./windows-session-security.md). Do **not** assume unix openat/flock semantics on Windows; ACL “user-only” is cross-user isolation only (not same-SID).
 
 **Exit codes:** `0` success · `1` operational/invariant failed · `2` refuse (validation / busy / missing opt-in) · `3` Telegram/network where applicable.
 
@@ -109,8 +109,8 @@ Prompts (stderr; values are not written into JSON envelopes / logs):
 3. If 2FA enabled: `2FA password:` (no echo)
 
 Success → session file at `TELEGRAM_SESSION_PATH`.  
-Busy lock → `session_busy` (another process holds the flock; wait or exit the other process).  
-`--force-unlock` only journals intent; it cannot steal a live flock.
+Busy lock → `session_busy` (another process holds the session lock — unix `flock` or Windows exclusive handle; wait or exit the other process).  
+`--force-unlock` only journals intent; it cannot steal a live lock.
 
 ---
 
@@ -286,7 +286,7 @@ Not the default mint path; prefer BotFather (`bot create` / `catalog run`) unles
 - [ ] Live mint only with `TGCTL_LIVE_BOTFATHER=1` and a real TTY login
 - [ ] Token only via sink / catalog bind — not pasted into chat logs
 - [ ] One writer on the session file
-- [ ] Unix host for session + BotFather; Windows binary ≠ mint workstation
+- [ ] Host OS matches documented session contract (unix openat **or** Windows NT/Win32 SSOT)
 - [ ] After mint sink failure: retry delivery, do not remint the same username
 
 ---

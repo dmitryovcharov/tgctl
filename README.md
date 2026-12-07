@@ -10,7 +10,7 @@ Credentials, session files, and operation journals stay **outside** git.
 
 **v0.1.x** is released. Public multi-OS archives (linux / darwin / windows × amd64, plus arm64 where matrixed) ship from GitHub Releases with `SHA256SUMS`.
 
-Live user-session + BotFather mint requires **unix (macOS/Linux)**. Windows ships as a Release binary; session openat/flock seams Explicit-refuse (`session_unsupported_windows`) — do not use Windows as a mint workstation.
+Live user-session + BotFather mint runs on **unix (macOS/Linux)** and on **Windows** under the NT/Win32 session + `file:` sink contract ([docs/windows-session-security.md](docs/windows-session-security.md)). Windows does **not** inherit unix openat/O_NOFOLLOW/flock guarantees — threat model is Explicit (cross-user / reparse / lock / atomic visibility; **not** same-SID malware or Administrator).
 
 ## Install
 
@@ -73,7 +73,7 @@ Common flags: `--dry-run` · `--json`. Live BotFather mint also needs `TGCTL_LIV
 | Stack | Go · [Cobra](https://github.com/spf13/cobra) · [gotd/td](https://github.com/gotd/td) |
 | Auth | `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` + session file (see [`.env.example`](.env.example)) |
 | Secrets | Explicit sinks only — tokens not in CLI `message` / logs |
-| Safety | Dry-run without session · single-writer flock · fail-closed path/BotFather parsing |
+| Safety | Dry-run without session · single-writer session lock (unix `flock` · Windows exclusive handle — see [windows-session-security.md](docs/windows-session-security.md)) · fail-closed path/BotFather parsing |
 | Output | Human default · `--json` envelopes |
 | Exit codes | `0` success · `1` failed · `2` refused · `3` Telegram/network |
 

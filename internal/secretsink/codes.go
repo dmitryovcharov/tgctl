@@ -15,6 +15,7 @@ const (
 	CodeTokenInMessage      = "token_in_message"
 	CodeDestExists          = "sink_dest_exists"
 	CodeOrphanTmp           = "sink_orphan_tmp"
+	CodeACLDenied           = "sink_acl_denied"
 )
 
 // Sink kinds (Must 1).

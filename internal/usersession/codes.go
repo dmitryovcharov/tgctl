@@ -10,9 +10,15 @@ const (
 	RefuseCorrupt     = "session_corrupt"
 	RefuseNoTTY       = "session_login_notty"
 	RefuseMissingPath = "session_path_missing"
-	// RefuseUnsupportedWindows — Explicit refuse for session seams without
-	// unix openat/O_NOFOLLOW/flock Equivalent (Deny silent no-op / weak fallback).
+	// RefuseUnsupportedWindows — legacy Explicit refuse code retained for
+	// envelope stability; windows-session-native uses handle-relative Win32/NT
+	// seams instead of this refuse as the mint path.
 	RefuseUnsupportedWindows = "session_unsupported_windows"
+
+	// Windows-native refuse codes (feature:windows-session-native).
+	RefuseReparse       = "session_path_reparse"
+	RefuseUnsupportedFS = "session_unsupported_fs"
+	RefuseACL           = "session_acl_denied"
 
 	CodePhoneInvalid    = "auth_phone_code_invalid"
 	CodePasswordInvalid = "auth_password_invalid"
