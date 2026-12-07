@@ -1,31 +1,189 @@
 name: ci
 
+# Tag push `v*` is the Release launch filter only — Strict SemVer is validated in-job.
+# Branch push + pull_request share the verify gate (contents: read).
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
 
+permissions: {}
+
 jobs:
-  build:
+  verify:
+    name: verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          # Must match go.mod `toolchain` Exact (project-baseline).
+          persist-credentials: false
+
+      # Tag launch path: Strict SemVer before Setup Go (Deny v1 reaching toolchain setup).
+      # PR/branch pushes skip — verify gate unchanged for non-tag refs.
+      - name: Validate release tag ≡ VERSION
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        run: bash scripts/ci/validate-release-tag.sh "${GITHUB_REF_NAME}"
+
+      - name: Setup Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          # Must match go.mod `toolchain` Exact (project-baseline / github-actions-ci-harden).
           go-version: "1.27.4"
-      - name: Build (ldflags SemVer embed)
+
+      - name: Assert Go toolchain Exact
+        run: bash scripts/ci/assert-go-toolchain.sh
+
+      - name: Shared verify gate
+        run: bash scripts/ci/verify.sh
+
+  release-build:
+    name: release-build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            runner: ubuntu-latest
+          - goos: linux
+            goarch: arm64
+            runner: ubuntu-24.04-arm
+          - goos: darwin
+            goarch: amd64
+            runner: macos-13
+          - goos: darwin
+            goarch: arm64
+            runner: macos-14
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # First Release gate after checkout: Strict SemVer (Deny Setup Go / build before refuse of v1).
+      - name: Validate release tag ≡ VERSION
+        run: bash scripts/ci/validate-release-tag.sh "${GITHUB_REF_NAME}"
+
+      - name: Setup Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version: "1.27.4"
+
+      - name: Assert Go toolchain Exact
+        run: bash scripts/ci/assert-go-toolchain.sh
+
+      - name: Build release binary
         run: |
-          ver="$(tr -d '[:space:]' < VERSION)"
-          sha="$(git rev-parse --short HEAD)"
-          go build -ldflags "-X tgctl/internal/buildinfo.Version=${ver} -X tgctl/internal/buildinfo.Commit=${sha}" ./...
-      - name: Test
-        run: go test ./...
-      - name: Version surfaces
+          mkdir -p dist
+          bash scripts/ci/build-release-binary.sh "dist/tgctl" "${{ matrix.goos }}" "${{ matrix.goarch }}"
+
+      - name: Run embedded version on native binary
         run: |
-          ver="$(tr -d '[:space:]' < VERSION)"
-          sha="$(git rev-parse --short HEAD)"
-          go build -ldflags "-X tgctl/internal/buildinfo.Version=${ver} -X tgctl/internal/buildinfo.Commit=${sha}" -o tgctl ./cmd/tgctl
-          out="$(./tgctl version)"
-          echo "$out" | grep -F "tgctl ${ver} (${sha})"
-          ./tgctl version --json | grep -F "\"version\":\"${ver}\""
-          ./tgctl --version | grep -F "${ver} (${sha})"
+          ver="$(bash scripts/ci/read-version.sh)"
+          # Matrix runners are native for each GOOS/GOARCH — Must run the binary (Deny metadata-only).
+          out="$(./dist/tgctl version)"
+          echo "$out" | grep -F "tgctl ${ver}"
+          ./dist/tgctl version --json | grep -F "\"version\":\"${ver}\""
+          ./dist/tgctl --version | grep -F "${ver}"
+
+      - name: Pack deterministic archive
+        run: |
+          ver="$(bash scripts/ci/read-version.sh)"
+          mkdir -p dist/out
+          python3 scripts/ci/pack_release.py pack \
+            --binary dist/tgctl \
+            --version "$ver" \
+            --os "${{ matrix.goos }}" \
+            --arch "${{ matrix.goarch }}" \
+            --out-dir dist/out
+
+      - name: Upload archive artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tgctl-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/out/*.tar.gz
+          if-no-files-found: error
+
+  release-publish:
+    name: release-publish
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: release-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Validate release tag ≡ VERSION
+        run: bash scripts/ci/validate-release-tag.sh "${GITHUB_REF_NAME}"
+
+      - name: Download archives
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: dist/in
+          merge-multiple: true
+
+      - name: Collect archives + SHA256SUMS
+        run: |
+          ver="$(bash scripts/ci/read-version.sh)"
+          mkdir -p dist/publish
+          find dist/in -type f -name '*.tar.gz' -exec cp {} dist/publish/ \;
+          python3 scripts/ci/pack_release.py sha256sums --dir dist/publish --version "$ver"
+          python3 scripts/ci/pack_release.py verify-sums --dir dist/publish --version "$ver"
+
+      - name: Release preflight (tag→SHA + no existing Release)
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          EXPECTED_COMMIT_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/release-preflight.sh
+
+      - name: Detect prerelease
+        id: meta
+        run: |
+          pre="$(bash scripts/ci/validate-release-tag.sh "${GITHUB_REF_NAME}" --print-prerelease)"
+          echo "prerelease=${pre}" >> "$GITHUB_OUTPUT"
+
+      # Publish boundary: checksum re-verify then tag→SHA re-assert — nothing else between
+      # the final tag→SHA check and softprops/action-gh-release (Deny Detect-prerelease gap).
+      - name: Re-verify SHA256SUMS immediately before publish
+        run: |
+          ver="$(bash scripts/ci/read-version.sh)"
+          python3 scripts/ci/pack_release.py verify-sums --dir dist/publish --version "$ver"
+
+      - name: Re-assert tag→SHA at publish boundary
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          EXPECTED_COMMIT_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/release-preflight.sh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3.0.0
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/publish/*.tar.gz
+            dist/publish/SHA256SUMS
