@@ -26,10 +26,12 @@ and tagged multi-OS Release archives with `SHA256SUMS`.
 
 - `v*` tag push launches Release jobs; first steps Strict-validate SemVer
   `vMAJOR.MINOR.PATCH` (+ optional prerelease) via `scripts/ci/validate-release-tag.sh`.
-- `VERSION` must be Exact one SemVer line (+ optional single trailing newline).
+- `VERSION` must be Exact one SemVer line (+ optional single trailing newline); `.gitattributes`
+  pins `VERSION` to `eol=lf` so Windows runners do not get CRLF (`version_file_dirty`).
+
 - Tag without `v` ≡ `VERSION` ≡ embedded CLI version on **every** matrix binary
   (binaries are **run**, not metadata-only inspected).
-- Matrix: `linux/darwin` × `amd64/arm64` on native runners.
+- Matrix: `linux/darwin` × `amd64/arm64` plus `windows/amd64` on native runners.
 - Archives: deterministic `tgctl_<VERSION>_<os>_<arch>.tar.gz` + `SHA256SUMS`
   (`scripts/ci/pack_release.py`) — checksums Exact-match archive bytes; re-verified
   immediately before publish.

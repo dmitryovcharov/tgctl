@@ -53,16 +53,28 @@ jobs:
           - goos: linux
             goarch: amd64
             runner: ubuntu-latest
+            bin: tgctl
           - goos: linux
             goarch: arm64
             runner: ubuntu-24.04-arm
+            bin: tgctl
           - goos: darwin
             goarch: amd64
-            runner: macos-13
+            runner: macos-15-intel
+            bin: tgctl
           - goos: darwin
             goarch: arm64
-            runner: macos-14
+            runner: macos-15
+            bin: tgctl
+          - goos: windows
+            goarch: amd64
+            runner: windows-latest
+            bin: tgctl.exe
     runs-on: ${{ matrix.runner }}
+    # Git Bash on windows-latest — same scripts as unix matrix cells.
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -85,23 +97,24 @@ jobs:
       - name: Build release binary
         run: |
           mkdir -p dist
-          bash scripts/ci/build-release-binary.sh "dist/tgctl" "${{ matrix.goos }}" "${{ matrix.goarch }}"
+          bash scripts/ci/build-release-binary.sh "dist/${{ matrix.bin }}" "${{ matrix.goos }}" "${{ matrix.goarch }}"
 
       - name: Run embedded version on native binary
         run: |
           ver="$(bash scripts/ci/read-version.sh)"
+          bin="dist/${{ matrix.bin }}"
           # Matrix runners are native for each GOOS/GOARCH — Must run the binary (Deny metadata-only).
-          out="$(./dist/tgctl version)"
+          out="$("$bin" version)"
           echo "$out" | grep -F "tgctl ${ver}"
-          ./dist/tgctl version --json | grep -F "\"version\":\"${ver}\""
-          ./dist/tgctl --version | grep -F "${ver}"
+          "$bin" version --json | grep -F "\"version\":\"${ver}\""
+          "$bin" --version | grep -F "${ver}"
 
       - name: Pack deterministic archive
         run: |
           ver="$(bash scripts/ci/read-version.sh)"
           mkdir -p dist/out
           python3 scripts/ci/pack_release.py pack \
-            --binary dist/tgctl \
+            --binary "dist/${{ matrix.bin }}" \
             --version "$ver" \
             --os "${{ matrix.goos }}" \
             --arch "${{ matrix.goarch }}" \

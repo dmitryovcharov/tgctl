@@ -11,12 +11,13 @@ import sys
 import tarfile
 from pathlib import Path
 
-# Prefer matrix: linux/darwin × amd64/arm64 (Must github-actions-ci-harden).
+# Prefer matrix: linux/darwin × amd64/arm64 + windows/amd64 (native runners).
 RELEASE_MATRIX: tuple[tuple[str, str], ...] = (
     ("linux", "amd64"),
     ("linux", "arm64"),
     ("darwin", "amd64"),
     ("darwin", "arm64"),
+    ("windows", "amd64"),
 )
 
 
@@ -127,8 +128,10 @@ def main() -> None:
             refuse("checksum_contract")
         name = archive_name(args.version, args.os, args.arch)
         dest = args.out_dir / name
-        deterministic_targz(args.binary, "tgctl", dest)
+        member = "tgctl.exe" if args.os == "windows" else "tgctl"
+        deterministic_targz(args.binary, member, dest)
         print(f"ok: packed {dest}")
+
     elif args.cmd == "sha256sums":
         archives = sorted(
             [p for p in args.dir.iterdir() if p.is_file() and p.name.endswith(".tar.gz")],
