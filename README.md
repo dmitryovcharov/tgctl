@@ -1,53 +1,89 @@
 # tgctl
 
-A CLI for Telegram bot operations and automation, starting with safe, repeatable bot creation.
+CLI for safe, scriptable Telegram bot provisioning and follow-on Bot API sends.
 
-The first release uses a Telegram user MTProto session to drive [@BotFather](https://t.me/BotFather) through its normal dialogue and deliver the resulting bot token to an explicit secret sink (`file:` or `stdout-json`).
+`tgctl` drives [@BotFather](https://t.me/BotFather) through a normal user MTProto session (via [gotd/td](https://github.com/gotd/td)), delivers bot tokens to an **explicit** secret sink (`file:` or `stdout-json`), supports catalog batch mint, and can broadcast via Bot API using tokens bound from a Closed catalog execution.
 
-Built for developers and operators who need scriptable bot provisioning without committing credentials, session data, or operational state to the repository.
+Credentials, session files, and operation journals stay **outside** git.
 
 ## Status
 
-Early development. Wave 1 focuses exclusively on bot creation:
+**v0.1.x** is released. Public multi-OS archives (linux / darwin / windows × amd64, plus arm64 where matrixed) ship from GitHub Releases with `SHA256SUMS`.
 
-- Go CLI foundation with [Cobra](https://github.com/spf13/cobra)
-- Telegram user session management
-- BotFather dialogue and token extraction
-- Explicit secret delivery through supported sinks
-- Single-bot creation and catalog-based batch provisioning
+Live user-session + BotFather mint requires **unix (macOS/Linux)**. Windows ships as a Release binary; session openat/flock seams Explicit-refuse (`session_unsupported_windows`) — do not use Windows as a mint workstation.
 
-Message sending and other bot operations are outside the scope of Wave 1.
+## Install
 
-## Planned surface (Wave 1)
+Download an archive from [Releases](https://github.com/dmitryovcharov/tgctl/releases), extract, run:
 
-```text
-tgctl session login
-tgctl bot create --name … --username … --sink … [--dry-run] [--json]
-tgctl catalog run <file> --sink-template …
-tgctl version
+```bash
+tar -xzf tgctl_0.1.1_darwin_arm64.tar.gz   # pick your asset
+chmod +x tgctl                              # unix; Windows → tgctl.exe
+./tgctl version
 ```
+
+From source:
+
+```bash
+just build
+# or: bash scripts/ci/build-release-binary.sh ./tgctl
+./tgctl version
+```
+
+## Quick start
+
+```bash
+mkdir -p ~/tgctl-run && cd ~/tgctl-run
+cp /path/to/tgctl/.env.example .env && chmod 600 .env
+# fill TELEGRAM_API_ID / TELEGRAM_API_HASH from https://my.telegram.org/apps
+# Prefer absolute TELEGRAM_SESSION_PATH=…/.tgctl/session.json
+
+./tgctl session login --dry-run
+./tgctl session login          # interactive phone / code / 2FA
+
+./tgctl bot create --dry-run \
+  --name 'My Bot' --username 'my_unique_bot' \
+  --sink 'file:./.tgctl/secrets/my_unique_bot.json'
+
+export TGCTL_LIVE_BOTFATHER=1  # Explicit opt-in for live BotFather
+./tgctl bot create \
+  --name 'My Bot' --username 'my_unique_bot' \
+  --sink 'file:./.tgctl/secrets/my_unique_bot.json'
+```
+
+Full operator guide (catalog, broadcast, sinks, safety): **[docs/howto-live.md](docs/howto-live.md)**.
+
+## Commands
+
+| Command | Role |
+|---------|------|
+| `tgctl version` | SemVer + commit (no Telegram) |
+| `tgctl session login` | Durable user MTProto session |
+| `tgctl bot create` | Single BotFather mint → sink |
+| `tgctl catalog run` | Batch mint from JSON catalog |
+| `tgctl broadcast send` | Bot API send; token bound from Closed catalog execution |
+| `tgctl managed create` | Optional official managed-bots path (Distinct from BotFather) |
+
+Common flags: `--dry-run` · `--json`. Live BotFather mint also needs `TGCTL_LIVE_BOTFATHER=1`.
 
 ## Design
 
 | Concern | Direction |
 |---------|-----------|
-| Stack | Go · Cobra · [gotd/td](https://github.com/gotd/td) |
-| Bot creation | User MTProto session · BotFather dialogue |
-| Authentication | `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` + session file outside git |
-| Safety | Dry-run without session · single-writer session lock · fail-closed BotFather parsing |
-| Secrets | Explicit sinks: `file:` and `stdout-json` |
-| Output | Human-readable by default · machine-readable with `--json` |
-| Exit codes | `0` success · `1` operational failure · `2` usage or validation error |
+| Stack | Go · [Cobra](https://github.com/spf13/cobra) · [gotd/td](https://github.com/gotd/td) |
+| Auth | `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` + session file (see [`.env.example`](.env.example)) |
+| Secrets | Explicit sinks only — tokens not in CLI `message` / logs |
+| Safety | Dry-run without session · single-writer flock · fail-closed path/BotFather parsing |
+| Output | Human default · `--json` envelopes |
+| Exit codes | `0` success · `1` failed · `2` refused · `3` Telegram/network |
 
-## Repository layout
+## Local verify
 
-This repository contains the product code and its public Git history. Product planning and internal ops live outside this repository.
+```bash
+just verify    # gofmt · vet · test · shared CGO_ENABLED=0 build · Exact version surface
+```
 
-## Future direction
-
-The broader goal is a Telegram infrastructure CLI for developers and automation. Future waves may add Bot API operations such as sending messages and documents through bots managed by a local registry.
-
-These capabilities are not part of Wave 1.
+CI: least-privilege workflows, SHA-pinned Actions, tagged Release → deterministic `tgctl_<VERSION>_<os>_<arch>.tar.gz` + `SHA256SUMS`. See `docs/github-actions-ci-harden.md`.
 
 ## License
 
