@@ -58,6 +58,12 @@ local validation, **and** safe-continue-not-proven refuses (Exact `session_busy`
 | `missing_text` | refused | 2 | broadcast `--text` missing/blank |
 | `broadcast_dry_run_plan` | success | 0 | broadcast dry-run plan OK |
 | `broadcast_not_implemented` | refused | 2 | live Bot API send not wired yet |
+| `manager_cannot_manage_bots` | refused | 2 | managed create without proven can_manage_bots |
+| `manager_capability_self_assert` | refused | 2 | `--can-manage-bots` caller self-assertion Denied |
+| `missing_name` | refused | 2 | managed create `--name` missing |
+| `missing_username` | refused | 2 | managed create `--username` missing |
+| `managed_dry_run_plan` | success | 0 | managed create dry-run plan OK |
+| `managed_bots_not_implemented` | refused | 2 | managed MTProto create not wired yet |
 | `live_botfather_required` | refused | 2 | live BotFather without Explicit opt-in |
 | `envelope_invariant` | failed | 1 | internal envelope construction breach |
 | `telegram_rpc` | failed | 3 | external Telegram RPC |
