@@ -16,9 +16,9 @@ type Input struct {
 // Result is a fail-closed classification. Token is set Only on ClassSuccess.
 // Callers Must not log Token or the raw Input.Text — use SafeSummary.
 type Result struct {
-	Class             Class
-	Token             string
-	ObservedUsername  string
+	Class            Class
+	Token            string
+	ObservedUsername string
 }
 
 // SafeSummary is the only ordinary log/error surface from this package.

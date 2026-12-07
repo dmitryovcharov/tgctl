@@ -84,7 +84,7 @@ func StartPinSession(ctx context.Context, userID int64, storage updates.StateSto
 	s.cancel = cancel
 	go func() {
 		s.errCh <- s.mgr.Run(runCtx, api, userID, updates.AuthOptions{
-			Forget: false,
+			Forget:  false,
 			OnStart: func(context.Context) { close(s.started) },
 		})
 	}()

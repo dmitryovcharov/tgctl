@@ -9,11 +9,11 @@ import (
 )
 
 const (
-	defaultPeer     = "botfather"
-	stepNewBot      = "newbot"
-	stepName        = "name"
-	stepUsername    = "username"
-	messageNewBot   = "/newbot"
+	defaultPeer   = "botfather"
+	stepNewBot    = "newbot"
+	stepName      = "name"
+	stepUsername  = "username"
+	messageNewBot = "/newbot"
 )
 
 // Session drives one /newbot dialogue through Closed journal + bfparser + sink.

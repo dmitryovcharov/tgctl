@@ -16,9 +16,9 @@ type UpdateKey string
 
 // Record is one durable inbox row.
 type Record struct {
-	Key    UpdateKey
+	Key     UpdateKey
 	Payload []byte
-	Done   bool
+	Done    bool
 }
 
 // Inbox is the durable receive buffer that Must precede cursor advance.
@@ -31,7 +31,7 @@ type Inbox interface {
 
 // MemInbox is an in-memory durable inbox for spike tests (not production storage).
 type MemInbox struct {
-	mu   sync.Mutex
+	mu    sync.Mutex
 	byKey map[UpdateKey]Record
 	order []UpdateKey
 }

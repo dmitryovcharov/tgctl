@@ -18,12 +18,12 @@ type Request struct {
 
 // Prepared holds raw args + normalized resume identity after local validate.
 type Prepared struct {
-	RawArgs              map[string]string
-	NameExact            string
-	NormalizedUsername   string
-	CanonicalSink        string
-	ResumeKey            string
-	OperationID          string // may be empty when caller omitted
+	RawArgs            map[string]string
+	NameExact          string
+	NormalizedUsername string
+	CanonicalSink      string
+	ResumeKey          string
+	OperationID        string // may be empty when caller omitted
 }
 
 // resumeKeyPayload is JSON-encoded for injective fingerprint (Deny delimiter injection).

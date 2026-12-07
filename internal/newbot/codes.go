@@ -13,9 +13,9 @@ const (
 	CodeInvalidArgs        = "invalid_args"
 	CodeSink               = "unknown_sink"
 	// BotFather parser terminal codes (Must 2) — propagated from OnReply.
-	CodeUsernameOccupied   = "username_occupied"
-	CodeNameInvalid        = "name_invalid"
+	CodeUsernameOccupied    = "username_occupied"
+	CodeNameInvalid         = "name_invalid"
 	CodeBotfatherUnexpected = "botfather_unexpected"
 	CodeBotIdentityMismatch = "bot_identity_mismatch"
-	CodeTokenParseFailed   = "token_parse_failed"
+	CodeTokenParseFailed    = "token_parse_failed"
 )

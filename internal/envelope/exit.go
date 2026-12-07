@@ -11,10 +11,10 @@ const (
 // ExternalCodes are failed codes that map to exit 3 (not 1).
 // Deny treating these as ExitRefused / “input error”.
 var ExternalCodes = map[string]struct{}{
-	"telegram_rpc":      {},
-	"telegram_flood":    {},
-	"network_error":     {},
-	"external_service":  {},
+	"telegram_rpc":     {},
+	"telegram_flood":   {},
+	"network_error":    {},
+	"external_service": {},
 }
 
 // ExitFor maps status+code → process exit (Must 2).

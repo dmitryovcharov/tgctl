@@ -10,7 +10,7 @@ import (
 // fingerprintPayload is the deterministic canonical serialization for Must 2.
 // Excludes timestamps and absolute path to the catalog file.
 type fingerprintPayload struct {
-	SchemaVersion int                    `json:"schema_version"`
+	SchemaVersion int                     `json:"schema_version"`
 	Rows          []fingerprintRowPayload `json:"rows"`
 }
 

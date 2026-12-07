@@ -32,16 +32,16 @@ type RowRecord struct {
 type TipFile struct {
 	ID                string            `json:"id"`
 	Fingerprint       string            `json:"fingerprint"`
-	SinkPlan          []string          `json:"sink_plan"`  // ordered normalized sink Specs (pinned)
-	Usernames         []string          `json:"usernames"`  // ordered normalized usernames (remint SSOT)
+	SinkPlan          []string          `json:"sink_plan"` // ordered normalized sink Specs (pinned)
+	Usernames         []string          `json:"usernames"` // ordered normalized usernames (remint SSOT)
 	Status            ExecutionStatus   `json:"status"`
-	PriorExecutionIDs []string          `json:"prior_execution_ids"` // durable links (may be empty)
-	RowRecords        []RowRecord       `json:"row_records"`         // exclude/include across executions
-	RowOps            map[string]string `json:"row_ops,omitempty"`   // index → operation_id
-	RowStatus         map[string]string `json:"row_status,omitempty"` // index → created|failed (skipped is runtime-only)
-	Publication       string            `json:"publication,omitempty"` // pending|attempted|done
+	PriorExecutionIDs []string          `json:"prior_execution_ids"`       // durable links (may be empty)
+	RowRecords        []RowRecord       `json:"row_records"`               // exclude/include across executions
+	RowOps            map[string]string `json:"row_ops,omitempty"`         // index → operation_id
+	RowStatus         map[string]string `json:"row_status,omitempty"`      // index → created|failed (skipped is runtime-only)
+	Publication       string            `json:"publication,omitempty"`     // pending|attempted|done
 	AggregateDraft    []AggregateRow    `json:"aggregate_draft,omitempty"` // reconstructible before publish
-	BotTokens         map[string]string `json:"bot_tokens,omitempty"` // username → token (durable for broadcast bind)
+	BotTokens         map[string]string `json:"bot_tokens,omitempty"`      // username → token (durable for broadcast bind)
 }
 
 // DirStore persists catalog execution tips under <cwd>/.tgctl/catalog/.

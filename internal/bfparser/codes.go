@@ -1,4 +1,3 @@
-
 // Package bfparser classifies BotFather reply text (fail-closed, locale-gated).
 package bfparser
 
@@ -6,14 +5,14 @@ package bfparser
 type Class string
 
 const (
-	ClassAskName              Class = "ask_name"
-	ClassAskUsername          Class = "ask_username"
-	ClassSuccess              Class = "success"
-	ClassUsernameOccupied     Class = "username_occupied"
-	ClassNameInvalid          Class = "name_invalid"
-	ClassTokenParseFailed     Class = "token_parse_failed"
-	ClassBotIdentityMismatch  Class = "bot_identity_mismatch"
-	ClassBotfatherUnexpected  Class = "botfather_unexpected"
+	ClassAskName             Class = "ask_name"
+	ClassAskUsername         Class = "ask_username"
+	ClassSuccess             Class = "success"
+	ClassUsernameOccupied    Class = "username_occupied"
+	ClassNameInvalid         Class = "name_invalid"
+	ClassTokenParseFailed    Class = "token_parse_failed"
+	ClassBotIdentityMismatch Class = "bot_identity_mismatch"
+	ClassBotfatherUnexpected Class = "botfather_unexpected"
 )
 
 // Locale is a documented BotFather UI locale code.
