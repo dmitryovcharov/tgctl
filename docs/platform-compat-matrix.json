@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "supported_arches": [
+    {"goos": "linux", "goarch": "amd64"},
+    {"goos": "linux", "goarch": "arm64"},
+    {"goos": "darwin", "goarch": "amd64"},
+    {"goos": "darwin", "goarch": "arm64"},
+    {"goos": "windows", "goarch": "amd64"}
+  ],
+  "unsupported_arches": [
+    {
+      "goos": "windows",
+      "goarch": "arm64",
+      "note": "Not in Release matrix; Deny implying windows/arm64 support from windows/amd64 Close"
+    }
+  ],
+  "minimum_os": {
+    "linux": "GitHub-hosted ubuntu runners used by Release/verify (glibc as exercised there) — Deny claiming every distro/kernel",
+    "darwin": "GitHub-hosted macOS runners used by Release/verify — Deny claiming every macOS version",
+    "windows": "Windows 10 / Server 2016+ class as exercised by windows-latest — Deny claiming every Windows SKU"
+  },
+  "filesystems": {
+    "session_and_file_sink": {
+      "supported": [
+        {
+          "id": "posix-local-fsync",
+          "goos": ["linux", "darwin"],
+          "note": "Local FS with documented fsync durability for journal/session paths"
+        },
+        {
+          "id": "windows-ntfs",
+          "goos": ["windows"],
+          "note": "NTFS required for Windows session + file: sink security contract"
+        }
+      ],
+      "unsupported": [
+        {
+          "id": "windows-non-ntfs",
+          "goos": ["windows"],
+          "refuse_code": "sink_platform_unsupported / session unsupported-FS",
+          "note": "Non-NTFS Windows volumes for session/sink — Exact unsupported (test double May prove)"
+        }
+      ]
+    }
+  },
+  "formats": {
+    "operation_journal": {
+      "schema_version": 1,
+      "read_write_rule": "Exact schema_version=1 only; unsupported schema → refuse Open/Advance; Deny older clients silently rewriting newer journals when unknown fields/semantics may be lost"
+    },
+    "file_sink_result": {
+      "schema_version": 1,
+      "read_write_rule": "Exact schema_version=1 Exact key set; unknown fields or unsupported schema_version → sink_schema_invalid; Deny silent rewrite/idempotency match on unknown members"
+    },
+    "mtproto_session_file": {
+      "schema_version": "gotd/td pin as shipped",
+      "read_write_rule": "Session bytes follow pinned gotd storage; Deny claiming independent tgctl session-format SemVer beyond that pin · Deny silent cross-major gotd session rewrite without documented bump"
+    }
+  }
+}

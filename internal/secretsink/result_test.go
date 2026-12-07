@@ -17,6 +17,14 @@ func TestParseResultRejectsUnknownFields(t *testing.T) {
 	}
 }
 
+func TestParseResultRejectsUnsupportedSchema(t *testing.T) {
+	raw := []byte(`{"schema_version":2,"operation_id":"op-1","username":"bot","token":"12345:ABCDEFGHIJKLMNOPQRSTUV_wxyz"}`)
+	_, err := secretsink.ParseResult(raw)
+	if secretsink.CodeOf(err) != secretsink.CodeSchemaInvalid {
+		t.Fatalf("got %v want %s", err, secretsink.CodeSchemaInvalid)
+	}
+}
+
 func TestParseResultRejectsMissingField(t *testing.T) {
 	raw := []byte(`{"schema_version":1,"operation_id":"op-1","username":"bot"}`)
 	_, err := secretsink.ParseResult(raw)

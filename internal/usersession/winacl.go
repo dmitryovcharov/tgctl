@@ -259,16 +259,17 @@ func refuseNonUserACL(h windows.Handle) error {
 // refuseNTFSHandle checks NTFS on a held directory/file handle.
 // TGCTL_WINDOWS_FS_DOUBLE=unsupported forces Exact unsupported for tests.
 func refuseNTFSHandle(h windows.Handle) error {
-	if windowsFSTestDouble() == "unsupported" {
-		return pathRefuse(RefuseUnsupportedFS, "filesystem unsupported (test double)")
+	double := windowsFSTestDouble()
+	if code, msg, uns := WindowsFSDisposition(double, ""); uns {
+		return pathRefuse(code, msg)
 	}
 	var fsName [64]uint16
 	if err := windows.GetVolumeInformationByHandle(h, nil, 0, nil, nil, nil, &fsName[0], uint32(len(fsName))); err != nil {
 		return pathRefuse(RefuseUnsafePath, "GetVolumeInformationByHandle: "+err.Error())
 	}
 	name := windows.UTF16ToString(fsName[:])
-	if name != "NTFS" {
-		return pathRefuse(RefuseUnsupportedFS, "filesystem unsupported: "+name)
+	if code, msg, uns := WindowsFSDisposition(double, name); uns {
+		return pathRefuse(code, msg)
 	}
 	return nil
 }

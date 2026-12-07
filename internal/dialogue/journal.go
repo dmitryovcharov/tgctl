@@ -235,6 +235,12 @@ func (j *Journal) reload() error {
 		if _, ok := ExactStates[rec.State]; !ok {
 			return refuse(CodeStateInvalid, "undocumented journal state on disk")
 		}
+		// Exact schema_version only — Deny open/advance that would rewrite a
+		// newer/unknown journal tip and silently drop unknown fields/semantics.
+		if rec.SchemaVersion != schemaVersion {
+			return refuse(CodeSchemaUnsupported,
+				fmt.Sprintf("unsupported journal schema_version %d", rec.SchemaVersion))
+		}
 		last = rec
 		have = true
 		j.torn = false

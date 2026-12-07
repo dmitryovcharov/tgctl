@@ -1,6 +1,7 @@
 # Windows session + file-sink security contract
 
 SSOT for `feature:windows-session-native`. Distinct from unix openat/O_NOFOLLOW/flock.
+Platform arches / FS matrix / format SemVer: [platform-compat-policy.md](./platform-compat-policy.md).
 
 ## Threat model (Must 1)
 

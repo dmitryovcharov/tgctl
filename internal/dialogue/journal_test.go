@@ -192,3 +192,19 @@ func TestModeRefused(t *testing.T) {
 		t.Fatalf("err=%v code=%s", err, dialogue.CodeOf(err))
 	}
 }
+
+func TestUnsupportedSchemaRefused(t *testing.T) {
+	path := journalPath(t)
+	if _, err := dialogue.Create(path, dialogue.CreateOpts{OperationID: "op-1"}); err != nil {
+		t.Fatal(err)
+	}
+	// Newer/unknown schema tip — Deny Open that would rewrite and drop semantics.
+	raw := []byte(`{"schema_version":2,"operation_id":"op-1","state":"idle","seq":1,"created_at":"2020-01-01T00:00:00Z"}` + "\n")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := dialogue.OpenJournal(path)
+	if dialogue.CodeOf(err) != dialogue.CodeSchemaUnsupported {
+		t.Fatalf("err=%v code=%s want %s", err, dialogue.CodeOf(err), dialogue.CodeSchemaUnsupported)
+	}
+}

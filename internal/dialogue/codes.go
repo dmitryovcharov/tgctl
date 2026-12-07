@@ -31,6 +31,7 @@ var ExactStates = map[State]struct{}{
 // Refuse / envelope codes for dialogue seams.
 const (
 	CodeStateInvalid      = "journal_state_invalid"
+	CodeSchemaUnsupported = "journal_schema_unsupported"
 	CodeSkipIdle          = "journal_skip_idle"
 	CodeTorn              = "journal_torn"
 	CodeTTLDenied         = "journal_ttl_denied"

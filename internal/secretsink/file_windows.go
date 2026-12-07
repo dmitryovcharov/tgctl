@@ -99,15 +99,17 @@ func (f *FileSink) Deliver(operationID, username, token string) error {
 }
 
 func refuseWindowsNTFSHandle(h windows.Handle) error {
-	if windowsSinkFSDouble() == "unsupported" {
-		return refuse(CodePlatformUnsupported, "filesystem unsupported (test double)")
+	double := windowsSinkFSDouble()
+	if code, msg, uns := WindowsFSDisposition(double, ""); uns {
+		return refuse(code, msg)
 	}
 	var fsName [64]uint16
 	if err := windows.GetVolumeInformationByHandle(h, nil, 0, nil, nil, nil, &fsName[0], uint32(len(fsName))); err != nil {
 		return refuse(CodePathUnsafe, "GetVolumeInformationByHandle failed")
 	}
-	if windows.UTF16ToString(fsName[:]) != "NTFS" {
-		return refuse(CodePlatformUnsupported, "file sink requires NTFS")
+	name := windows.UTF16ToString(fsName[:])
+	if code, msg, uns := WindowsFSDisposition(double, name); uns {
+		return refuse(code, msg)
 	}
 	return nil
 }
