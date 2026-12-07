@@ -1,3 +1,5 @@
+//go:build unix
+
 package secretsink
 
 // UnlinkOwnedTempForTest exports unlinkOwnedTemp for identity-guard tests.

@@ -32,6 +32,10 @@ and tagged multi-OS Release archives with `SHA256SUMS`.
 - Tag without `v` ≡ `VERSION` ≡ embedded CLI version on **every** matrix binary
   (binaries are **run**, not metadata-only inspected).
 - Matrix: `linux/darwin` × `amd64/arm64` plus `windows/amd64` on native runners.
+- Windows archive member is Exact `tgctl.exe` (unix members remain `tgctl`).
+- Windows session/file-sink seams Explicit-refuse (`session_unsupported_windows` /
+  `sink_platform_unsupported`) — Release Close is binary+pack readiness, **not**
+  full Windows openat/flock session-security parity.
 - Archives: deterministic `tgctl_<VERSION>_<os>_<arch>.tar.gz` + `SHA256SUMS`
   (`scripts/ci/pack_release.py`) — checksums Exact-match archive bytes; re-verified
   immediately before publish.

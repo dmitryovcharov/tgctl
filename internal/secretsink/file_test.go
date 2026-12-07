@@ -1,3 +1,5 @@
+//go:build unix
+
 package secretsink_test
 
 import (
@@ -11,21 +13,6 @@ import (
 
 	"tgctl/internal/secretsink"
 )
-
-const (
-	testOp    = "op-1"
-	testUser  = "mybot"
-	testToken = "12345:ABCDEFGHIJKLMNOPQRSTUV_wxyz"
-)
-
-func safeTempDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	// Ensure no ancestor .git from the real worktree shadows TempDir (TempDir
-	// is under OS temp — still refuse if somehow nested). Guard: create only
-	// under dir we control without .git.
-	return dir
-}
 
 func TestPublishAbsent(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {

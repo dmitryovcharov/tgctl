@@ -59,13 +59,16 @@ json_out="$("$tmp" version --json 2>&1)"
 json_rc=$?
 set -e
 [[ $json_rc -eq 0 ]] || refuse "json_version_exit"
-echo "$json_out" | grep -Fq "\"version\":\"${ver}\"" || refuse "json_version_mismatch"
+# Exact JSON field equality — Deny grep -F substring (version vs version-evil).
+python3 -c 'import json,sys; d=json.loads(sys.argv[1]); v=sys.argv[2]; c=sys.argv[3];
+assert d.get("version")==v and d.get("commit")==c, d' "$json_out" "$ver" "$sha" \
+  || refuse "json_version_mismatch"
 
 set +e
 vflag="$("$tmp" --version 2>&1)"
 vflag_rc=$?
 set -e
 [[ $vflag_rc -eq 0 ]] || refuse "version_flag_exit"
-echo "$vflag" | grep -Fq "${ver} (${sha})" || refuse "version_flag_mismatch"
+[[ "$vflag" == "${ver} (${sha})" ]] || refuse "version_flag_mismatch"
 
 echo "ok: verify (${ver} · ${sha})"

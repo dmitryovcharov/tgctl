@@ -10,6 +10,9 @@ const (
 	RefuseCorrupt     = "session_corrupt"
 	RefuseNoTTY       = "session_login_notty"
 	RefuseMissingPath = "session_path_missing"
+	// RefuseUnsupportedWindows — Explicit refuse for session seams without
+	// unix openat/O_NOFOLLOW/flock Equivalent (Deny silent no-op / weak fallback).
+	RefuseUnsupportedWindows = "session_unsupported_windows"
 
 	CodePhoneInvalid    = "auth_phone_code_invalid"
 	CodePasswordInvalid = "auth_password_invalid"

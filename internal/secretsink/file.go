@@ -1,3 +1,5 @@
+//go:build unix
+
 package secretsink
 
 import (
@@ -7,12 +9,6 @@ import (
 
 	"golang.org/x/sys/unix"
 )
-
-// FileSink publishes Result to a file: dest via dirfd + atomic no-replace.
-// Implements dialogue.Sink.
-type FileSink struct {
-	Path string
-}
 
 // Deliver publishes or idempotently completes when dest Exact-matches expected.
 func (f *FileSink) Deliver(operationID, username, token string) error {

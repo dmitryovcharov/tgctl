@@ -103,11 +103,41 @@ jobs:
         run: |
           ver="$(bash scripts/ci/read-version.sh)"
           bin="dist/${{ matrix.bin }}"
-          # Matrix runners are native for each GOOS/GOARCH — Must run the binary (Deny metadata-only).
-          out="$("$bin" version)"
-          echo "$out" | grep -F "tgctl ${ver}"
-          "$bin" version --json | grep -F "\"version\":\"${ver}\""
-          "$bin" --version | grep -F "${ver}"
+          # Matrix runners are native for each GOOS/GOARCH — Must run the binary
+          # (Deny metadata-only / non-zero-exit-as-green). Version surface Must
+          # Exact-match VERSION (Deny grep -F substring / tgctl ${ver}-evil).
+          set +e
+          out="$("$bin" version 2>dist/version.err)"
+          ec=$?
+          set -e
+          [[ "$ec" -eq 0 ]] || { echo "refuse: windows_smoke_weak exit=$ec" >&2; cat dist/version.err >&2; exit 1; }
+          [[ ! -s dist/version.err ]] || { echo "refuse: windows_smoke_weak unexpected stderr" >&2; cat dist/version.err >&2; exit 1; }
+
+          set +e
+          json_out="$("$bin" version --json 2>dist/version-json.err)"
+          json_ec=$?
+          set -e
+          [[ "$json_ec" -eq 0 ]] || { echo "refuse: windows_smoke_weak exit=$json_ec" >&2; cat dist/version-json.err >&2; exit 1; }
+          [[ ! -s dist/version-json.err ]] || { echo "refuse: windows_smoke_weak unexpected stderr" >&2; cat dist/version-json.err >&2; exit 1; }
+          commit="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); v=sys.argv[2]; assert d.get("version")==v, d; print(d["commit"])' "$json_out" "$ver")"
+
+          [[ "$out" == "tgctl ${ver} (${commit})" ]] || {
+            echo "refuse: windows_smoke_weak plain version not Exact" >&2
+            printf 'got=%q\n' "$out" >&2
+            exit 1
+          }
+
+          set +e
+          vflag="$("$bin" --version 2>dist/version-flag.err)"
+          vflag_ec=$?
+          set -e
+          [[ "$vflag_ec" -eq 0 ]] || { echo "refuse: windows_smoke_weak exit=$vflag_ec" >&2; cat dist/version-flag.err >&2; exit 1; }
+          [[ ! -s dist/version-flag.err ]] || { echo "refuse: windows_smoke_weak unexpected stderr" >&2; cat dist/version-flag.err >&2; exit 1; }
+          [[ "$vflag" == "${ver} (${commit})" ]] || {
+            echo "refuse: windows_smoke_weak --version not Exact" >&2
+            printf 'got=%q\n' "$vflag" >&2
+            exit 1
+          }
 
       - name: Pack deterministic archive
         run: |
