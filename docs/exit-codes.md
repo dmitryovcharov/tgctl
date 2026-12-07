@@ -43,6 +43,21 @@ local validation, **and** safe-continue-not-proven refuses (Exact `session_busy`
 | `catalog_new_execution_required` | refused | 2 | need Explicit `--new-execution` after prior tip |
 | `catalog_sink_plan_mismatch` | refused | 2 | unfinished tip sink_plan ≠ preflight |
 | `catalog_publish_failed` | refused | 2 | aggregate stdout short-write / torn / err |
+| `missing_bot_token` | refused | 2 | broadcast token blank (shape helper) |
+| `bot_token_invalid` | refused | 2 | broadcast token shape invalid |
+| `catalog_token_unbound` | refused | 2 | `--token` without catalog execution bind |
+| `missing_catalog_execution` | refused | 2 | broadcast missing `--catalog-execution-id` |
+| `missing_catalog_bot` | refused | 2 | broadcast missing `--bot` |
+| `catalog_execution_unknown` | refused | 2 | catalog tip missing/unreadable |
+| `catalog_execution_not_closed` | refused | 2 | broadcast tip not completed (Closed mint) |
+| `catalog_bot_unknown` | refused | 2 | `--bot` not in catalog tip |
+| `catalog_token_unavailable` | refused | 2 | no durable catalog token for bot |
+| `catalog_token_mismatch` | refused | 2 | `--token` ≠ catalog-bound token |
+| `missing_dest` | refused | 2 | broadcast `--dest` missing/blank |
+| `dest_invalid` | refused | 2 | broadcast destination shape invalid |
+| `missing_text` | refused | 2 | broadcast `--text` missing/blank |
+| `broadcast_dry_run_plan` | success | 0 | broadcast dry-run plan OK |
+| `broadcast_not_implemented` | refused | 2 | live Bot API send not wired yet |
 | `live_botfather_required` | refused | 2 | live BotFather without Explicit opt-in |
 | `envelope_invariant` | failed | 1 | internal envelope construction breach |
 | `telegram_rpc` | failed | 3 | external Telegram RPC |

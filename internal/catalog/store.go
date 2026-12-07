@@ -41,6 +41,7 @@ type TipFile struct {
 	RowStatus         map[string]string `json:"row_status,omitempty"` // index → created|failed (skipped is runtime-only)
 	Publication       string            `json:"publication,omitempty"` // pending|attempted|done
 	AggregateDraft    []AggregateRow    `json:"aggregate_draft,omitempty"` // reconstructible before publish
+	BotTokens         map[string]string `json:"bot_tokens,omitempty"` // username → token (durable for broadcast bind)
 }
 
 // DirStore persists catalog execution tips under <cwd>/.tgctl/catalog/.
@@ -417,8 +418,42 @@ func (d *DirStore) MarkCompleted(tip *TipFile) error {
 			"MarkCompleted denied before durable publication_done (catalog stdout)")
 	}
 	tip.Status = StatusCompleted
-	// Clear tokens from durable tip after successful publish (consumer holds envelope).
+	// Promote draft tokens into durable BotTokens for catalog-bound broadcast
+	// (Outcome: using catalog bot tokens). Then clear the publish draft.
+	if tip.BotTokens == nil {
+		tip.BotTokens = map[string]string{}
+	}
+	for _, row := range tip.AggregateDraft {
+		u := strings.TrimSpace(row.Username)
+		if u == "" || strings.TrimSpace(row.Token) == "" {
+			continue
+		}
+		tip.BotTokens[u] = row.Token
+	}
 	tip.AggregateDraft = nil
+	return d.writeTip(tip)
+}
+
+// LoadTip returns the durable tip for catalog_execution_id (fail-closed).
+func (d *DirStore) LoadTip(id string) (*TipFile, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, refuse(CodeInvalidArgs, "catalog execution id required")
+	}
+	return d.readTip(id)
+}
+
+// StageBotToken pins one username→token binding on the tip (file-sink rows).
+func (d *DirStore) StageBotToken(tip *TipFile, username, token string) error {
+	u := strings.TrimSpace(username)
+	t := strings.TrimSpace(token)
+	if u == "" || t == "" {
+		return refuse(CodeInvalidArgs, "username and token required for catalog bot_tokens")
+	}
+	if tip.BotTokens == nil {
+		tip.BotTokens = map[string]string{}
+	}
+	tip.BotTokens[u] = t
 	return d.writeTip(tip)
 }
 

@@ -49,6 +49,7 @@ func NewRoot(streams ...Streams) *cobra.Command {
 	root.AddCommand(newSessionCmd(s))
 	root.AddCommand(newBotCmd(s))
 	root.AddCommand(newCatalogCmd(s))
+	root.AddCommand(newBroadcastCmd(s))
 	return root
 }
 
