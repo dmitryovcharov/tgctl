@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"tgctl/internal/envelope"
 )
 
 func TestEmitCreateResultFileOmitsToken(t *testing.T) {
@@ -175,5 +177,60 @@ func TestEmitCreateResultStdoutJSONNoSecondEnvelopeAfterPartial(t *testing.T) {
 	}
 	if strings.Contains(errBuf.String(), "12345:") {
 		t.Fatal("token leaked on stderr")
+	}
+}
+
+func TestEmitResultStableCodeHumanAndJSON(t *testing.T) {
+	codes := []string{"session_busy", "dialogue_unknown", "session_unsupported_fs", "sink_acl_denied"}
+	for _, code := range codes {
+		var jsonOut, humanOut bytes.Buffer
+		exitJ := emitResult(Streams{Out: &jsonOut}, true, envelope.StatusRefused, code, "probe", true, nil)
+		exitH := emitResult(Streams{Out: &humanOut}, false, envelope.StatusRefused, code, "probe", true, nil)
+		if exitJ != exitH {
+			t.Fatalf("%s exit json=%d human=%d", code, exitJ, exitH)
+		}
+		var env map[string]any
+		if err := json.Unmarshal(jsonOut.Bytes(), &env); err != nil {
+			t.Fatalf("%s json: %v / %q", code, err, jsonOut.String())
+		}
+		if env["code"] != code {
+			t.Fatalf("json code=%v want %s", env["code"], code)
+		}
+		human := humanOut.String()
+		if !strings.Contains(human, code) {
+			t.Fatalf("human missing code %s: %q", code, human)
+		}
+		// Human line starts with status + code — same code as JSON.
+		if !strings.HasPrefix(strings.TrimSpace(human), "refused "+code+":") {
+			t.Fatalf("human shape: %q", human)
+		}
+	}
+}
+
+func TestEmitResultRetryableDialogueUnknownForcedFalse(t *testing.T) {
+	var out bytes.Buffer
+	_ = emitResult(Streams{Out: &out}, true, envelope.StatusRefused, "dialogue_unknown", "unproven", true, nil)
+	var env map[string]any
+	if err := json.Unmarshal(out.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	if env["retryable"] != false {
+		t.Fatalf("dialogue_unknown retryable=%v want false", env["retryable"])
+	}
+	data, _ := env["data"].(map[string]any)
+	if data["remediation"] == nil || data["resource"] != "dialogue" {
+		t.Fatalf("expected diagnostic context, data=%#v", data)
+	}
+}
+
+func TestEmitResultRetryableSessionBusyTrue(t *testing.T) {
+	var out bytes.Buffer
+	_ = emitResult(Streams{Out: &out}, true, envelope.StatusRefused, "session_busy", "held", false, nil)
+	var env map[string]any
+	if err := json.Unmarshal(out.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	if env["retryable"] != true {
+		t.Fatalf("session_busy retryable=%v want true", env["retryable"])
 	}
 }

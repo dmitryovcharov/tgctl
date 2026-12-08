@@ -19,7 +19,7 @@ Do **not** commit credentials, session files, operation journals, or token sinks
 | Writable dir for session + ops + sinks | outside git | durable state |
 
 **Platform:** live user-session + BotFather mint runs on **unix (macOS/Linux)** and **Windows**.  
-Windows uses a Distinct NT/Win32 contract (handle-relative path walk · exclusive lock handle · `file:` temp+flush+no-replace rename) — see [windows-session-security.md](./windows-session-security.md). Do **not** assume unix openat/flock semantics on Windows; ACL “user-only” is cross-user isolation only (not same-SID). Supported arches / filesystems / format SemVer (read+write): [platform-compat-policy.md](./platform-compat-policy.md).
+Windows uses a Distinct NT/Win32 contract (handle-relative path walk · exclusive lock handle · `file:` temp+flush+no-replace rename) — see [windows-session-security.md](./windows-session-security.md). Do **not** assume unix openat/flock semantics on Windows; ACL “user-only” is cross-user isolation only (not same-SID). Supported arches / filesystems / format SemVer (read+write): [platform-compat-policy.md](./platform-compat-policy.md). Stable refuse `code` · remediation · `retryable` (state-dependent): [operator-diagnostics.md](./operator-diagnostics.md).
 
 **Exit codes:** `0` success · `1` operational/invariant failed · `2` refuse (validation / busy / missing opt-in) · `3` Telegram/network where applicable.
 

@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"tgctl/internal/envelope"
+	"tgctl/internal/opdiag"
 	"tgctl/internal/secretsink"
 )
 
@@ -16,7 +17,24 @@ func Warn(s Streams, msg string) {
 
 // emitResult writes human or JSON envelope to stdout and returns exit code.
 // asJSON true → Exact one JSON envelope object + newline on stdout.
+// For refused codes registered in opdiag: retryable follows taxonomy semantics;
+// Prefer bounded diagnostic context in data (operation · resource · remediation).
 func emitResult(s Streams, asJSON bool, status envelope.Status, code, message string, retryable bool, data json.RawMessage) int {
+	if status == envelope.StatusRefused {
+		retryable = opdiag.ResolveRetryable(code, retryable)
+		if data == nil {
+			if ctx, ok := opdiag.BuildContext(code, ""); ok {
+				if raw, err := opdiag.MarshalContextJSON(ctx); err == nil {
+					data = raw
+				}
+			}
+		}
+		if !asJSON {
+			if c, ok := opdiag.Lookup(code); ok && c.OperatorAction != "" {
+				message = message + " — next: " + c.OperatorAction
+			}
+		}
+	}
 	env, err := envelope.New(status, code, message, retryable, data)
 	if err != nil {
 		fail, _ := envelope.New(envelope.StatusFailed, "envelope_invariant", "envelope construction failed", false, nil)
@@ -27,13 +45,12 @@ func emitResult(s Streams, asJSON bool, status envelope.Status, code, message st
 		_ = env.WriteJSON(s.Out)
 		return env.ExitCode()
 	}
-	// Human: single line, no JSON object on stdout.
+	// Human: single line, same stable code as JSON — no JSON object on stdout.
 	fmt.Fprintf(s.Out, "%s %s: %s\n", env.Status, env.Code, env.Message)
 	return env.ExitCode()
 }
 
-// writeErr emits via emitResult (JSON always for refuse paths that must stay
-// machine-stable when asJSON; callers pass the command --json flag).
+// writeResult emits via emitResult (callers pass the command --json flag).
 func writeResult(s Streams, asJSON bool, status envelope.Status, code, message string, retryable bool) error {
 	exit := emitResult(s, asJSON, status, code, message, retryable, nil)
 	if exit == 0 {

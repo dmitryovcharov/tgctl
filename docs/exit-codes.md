@@ -4,6 +4,10 @@
 local validation, **and** safe-continue-not-proven refuses (Exact `session_busy`,
 `dialogue_unknown`, …).
 
+Operator-facing path/lock/ACL/FS/journal refuse **codes**, remediation, and
+`retryable` semantics: [operator-diagnostics.md](./operator-diagnostics.md)
+(`internal/opdiag` Taxonomy).
+
 | exit | status | class |
 |------|--------|-------|
 | **0** | `success` | success |
