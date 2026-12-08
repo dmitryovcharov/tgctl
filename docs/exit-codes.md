@@ -37,6 +37,9 @@ Operator-facing path/lock/ACL/FS/journal refuse **codes**, remediation, and
 | `missing_telegram_api_id` | refused | 2 | |
 | `missing_telegram_api_hash` | refused | 2 | |
 | `session_busy` | refused | 2 | safe-continue-not-proven (lock held) |
+| `session_lock_canceled` | refused | 2 | lock wait canceled via context |
+| `operation_canceled` | refused | 2 | graceful SIGINT/SIGTERM (or Equivalent) cancel |
+| `botfather_lost_reply` | refused | 2 | fake/model: external accept, reply lost |
 | `dialogue_unknown` | refused | 2 | safe-continue-not-proven |
 | `session_login_not_implemented` | refused | 2 | stub until gotd login |
 | `bot_create_not_implemented` | refused | 2 | stub until BotFather dialogue |

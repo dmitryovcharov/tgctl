@@ -190,6 +190,29 @@ var Taxonomy = []Class{
 		OperatorAction:   "Resume the unfinished operation_id; Deny starting a conflicting new mint for the same username.",
 		DefaultRetryable: false,
 	},
+
+	// operational-reliability public refuses (forward registration).
+	{
+		Code:             usersession.RefuseLockCanceled,
+		Resource:         ResourceSession,
+		OperatorAction:   "Lock wait was canceled — re-invoke when ready; no lock was held.",
+		DefaultRetryable: true,
+	},
+	{
+		Code:             "operation_canceled",
+		Resource:         ResourceDialogue,
+		OperatorAction:   "Graceful cancel — inspect journal tip; resume delivery-only if pending_result, else follow dialogue_unknown rules if send may have started.",
+		DefaultRetryable: false,
+		UnprovenExternal: false,
+	},
+	{
+		Code:             "botfather_lost_reply",
+		Resource:         ResourceDialogue,
+		OperatorAction:   "External accept may have occurred without a client reply — treat as unproven; Deny remint (expect dialogue_unknown).",
+		AutoRepairUnsafe: true,
+		DefaultRetryable: false,
+		UnprovenExternal: true,
+	},
 }
 
 var byCode map[string]Class

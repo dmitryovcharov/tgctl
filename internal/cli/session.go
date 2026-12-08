@@ -97,21 +97,34 @@ type errExit struct{ code int }
 func (e errExit) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
 // ExecuteExit is used by main: run cobra and translate errExit to codes without double envelopes.
+// Root command context is canceled on supported graceful signals (SIGINT/SIGTERM on unix;
+// os.Interrupt on Windows) — abrupt SIGKILL/TerminateProcess is recovery-only (no handler).
 func ExecuteExit(args []string, streams ...Streams) int {
 	s := defaultStreams()
 	if len(streams) > 0 {
 		s = streams[0]
 	}
+	ctx, stop := NotifyGracefulAll(context.Background())
+	defer stop()
 	root := NewRoot(s)
 	root.SetArgs(args)
 	root.SetOut(s.Out)
 	root.SetErr(s.Err)
-	err := root.Execute()
+	return mapRootExecuteError(s, root.ExecuteContext(ctx))
+}
+
+// mapRootExecuteError translates cobra ExecuteContext errors for ExecuteExit.
+// Graceful cancel/deadline Must map to Exact operation_canceled — Deny
+// collapsing them into invalid_args (Must 9 / exit-codes SSOT).
+func mapRootExecuteError(s Streams, err error) int {
 	if err == nil {
 		return 0
 	}
 	if ee, ok := err.(errExit); ok {
 		return ee.code
+	}
+	if code := cancelRefuseCode(err); code != "" {
+		return emitResult(s, true, envelope.StatusRefused, code, err.Error(), false, nil)
 	}
 	return emitResult(s, true, envelope.StatusRefused, "invalid_args", err.Error(), false, nil)
 }

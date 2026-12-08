@@ -35,9 +35,8 @@ func AcquireSessionLock(r Resolved) (*SessionLock, error) {
 	return &SessionLock{fd: int(h), name: name}, nil
 }
 
-// Release closes the exclusive lock handle (owner-process exit also releases).
-func (l *SessionLock) Release() error {
-	if l == nil || l.fd < 0 {
+func (l *SessionLock) platformRelease() error {
+	if l.fd < 0 {
 		return nil
 	}
 	err := windows.CloseHandle(windows.Handle(l.fd))

@@ -38,9 +38,8 @@ func AcquireSessionLock(r Resolved) (*SessionLock, error) {
 	return &SessionLock{fd: fd, name: name}, nil
 }
 
-// Release drops the flock and closes the fd.
-func (l *SessionLock) Release() error {
-	if l == nil || l.fd < 0 {
+func (l *SessionLock) platformRelease() error {
+	if l.fd < 0 {
 		return nil
 	}
 	_ = unix.Flock(l.fd, unix.LOCK_UN)

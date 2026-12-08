@@ -89,7 +89,7 @@ func runLiveBotCreate(
 	if testLiveExchange != nil {
 		// CI / harness inject — no live Telegram, no TGCTL_LIVE_BOTFATHER required.
 		if err := drive(ctx, testLiveExchange); err != nil {
-			return writeResult(s, asJSON, envelope.StatusRefused, dialogueCode(err), err.Error(), false)
+			return writeDriveRefuse(s, asJSON, err)
 		}
 		return emitBotCreated(s, asJSON, prep, opID)
 	}
@@ -100,14 +100,7 @@ func runLiveBotCreate(
 	}
 
 	if err := withGotdExchange(ctx, creds, drive); err != nil {
-		code := dialogueCode(err)
-		if code == "" {
-			code = usersession.CodeOf(err)
-		}
-		if code == "" {
-			code = "bot_create_failed"
-		}
-		return writeResult(s, asJSON, envelope.StatusRefused, code, err.Error(), false)
+		return writeDriveRefuse(s, asJSON, err)
 	}
 	return emitBotCreated(s, asJSON, prep, opID)
 }
@@ -146,9 +139,20 @@ func openDialogueSink(s Streams, canonical string) (dialogue.Sink, error) {
 	}
 }
 
+func writeDriveRefuse(s Streams, asJSON bool, err error) error {
+	code := dialogueCode(err)
+	if code == "" {
+		code = "bot_create_failed"
+	}
+	return writeResult(s, asJSON, envelope.StatusRefused, code, err.Error(), false)
+}
+
 func dialogueCode(err error) string {
 	if err == nil {
 		return ""
+	}
+	if c := cancelRefuseCode(err); c != "" {
+		return c
 	}
 	if c := newbot.CodeOf(err); c != "" {
 		return c

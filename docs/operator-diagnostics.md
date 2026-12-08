@@ -63,6 +63,9 @@ unsafe. Codes Match `internal/opdiag.Taxonomy`.
 | `sink_dest_exists` | sink | false | New dest / no overwrite |
 | `journal_torn` | journal | false | Inspect torn journal — **auto-repair unsafe** |
 | `journal_unfinished` | journal | false | Resume unfinished `operation_id` |
+| `session_lock_canceled` | session | true | Lock wait canceled — re-invoke when ready |
+| `operation_canceled` | dialogue | false | Graceful cancel — inspect journal tip |
+| `botfather_lost_reply` | dialogue | **false** (unproven external) | Treat as unproven; **Deny remint** |
 
 ## Forward registration
 

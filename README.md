@@ -10,7 +10,7 @@ Credentials, session files, and operation journals stay **outside** git.
 
 **v0.1.x** is released. Public multi-OS archives (linux / darwin / windows × amd64, plus arm64 where matrixed) ship from GitHub Releases with `SHA256SUMS`.
 
-Live user-session + BotFather mint runs on **unix (macOS/Linux)** and on **Windows** under the NT/Win32 session + `file:` sink contract ([docs/windows-session-security.md](docs/windows-session-security.md)). Windows does **not** inherit unix openat/O_NOFOLLOW/flock guarantees — threat model is Explicit (cross-user / reparse / lock / atomic visibility; **not** same-SID malware or Administrator). Supported GOOS/GOARCH · FS · on-disk format SemVer: [docs/platform-compat-policy.md](docs/platform-compat-policy.md) ([matrix JSON](docs/platform-compat-matrix.json)). Operator-facing refuse codes / remediation / `retryable` semantics: [docs/operator-diagnostics.md](docs/operator-diagnostics.md).
+Live user-session + BotFather mint runs on **unix (macOS/Linux)** and on **Windows** under the NT/Win32 session + `file:` sink contract ([docs/windows-session-security.md](docs/windows-session-security.md)). Windows does **not** inherit unix openat/O_NOFOLLOW/flock guarantees — threat model is Explicit (cross-user / reparse / lock / atomic visibility; **not** same-SID malware or Administrator). Supported GOOS/GOARCH · FS · on-disk format SemVer: [docs/platform-compat-policy.md](docs/platform-compat-policy.md) ([matrix JSON](docs/platform-compat-matrix.json)). Operator-facing refuse codes / remediation / `retryable` semantics: [docs/operator-diagnostics.md](docs/operator-diagnostics.md). Interrupt / crash recovery contract: [docs/operational-reliability.md](docs/operational-reliability.md).
 
 ## Install
 
