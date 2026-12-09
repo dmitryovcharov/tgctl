@@ -1,14 +1,14 @@
-# Immutable release-install fixtures
+# Thin release-install fixtures
 
-**prior/\<os\>_\<arch\>/** — Exact tagged Release **v0.2.2** cells (archive + sealed
-`SHA256SUMS`), pinned in `KNOWN_DIGESTS`.
+**PRIOR_RELEASE** — Exact pinned prior GitHub Release tag (upgrade base).
 
-**current/\<os\>_\<arch\>/** — Exact Release **VERSION** cells (archive + sealed
-`SHA256SUMS`), pinned in `KNOWN_DIGESTS`. Remint when `VERSION` bumps.
+**KNOWN_DIGESTS** — expected digests for predeclared prior archive basenames +
+in-git `evil/` members. **Deny** deriving the expected basename from a downloaded
+manifest.
 
-**evil/** — path-escape cell (archive + `SHA256SUMS` both pinned).
+**evil/** — path-escape adversarial cell (stays in git; no network).
 
-`verify-release-install.sh` is **install-only**: verifies pinned digests, copies to a
-supplied freeze dir, and runs `install_release` — **Deny** `pack` / `cell-sums` /
-resealing in that smoke. Live shared-builder pack remains
-`verify-release-install-real.sh`.
+**prior/** / **current/** multi-OS `*.tar.gz` matrices are **not** tracked.
+Prior comes from `scripts/ci/fetch_prior_cell.py`; current from
+`scripts/ci/prepare_current_cell.sh` / CI pack artifact (install-only smoke
+consumes supplied dirs only).
