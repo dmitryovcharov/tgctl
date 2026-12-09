@@ -1,0 +1,1 @@
+{"schema_version":1,"operation_id":"op-rai","state":"idle","raw_args":{"name":"Alpha","sink":"stdout-json","username":"alpha_bot"},"resume_key":"{\"name\":\"QWxwaGE\",\"user\":\"YWxwaGFfYm90\",\"sink\":\"c3Rkb3V0LWpzb24\"}","sink":"stdout-json","seq":1,"created_at":"2020-01-01T00:00:00Z"}

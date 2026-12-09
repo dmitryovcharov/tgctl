@@ -70,6 +70,28 @@ def write_sha256sums(archives: list[Path], out: Path, *, version: str) -> None:
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def write_cell_sha256sums(directory: Path) -> Path:
+    """Seal SHA256SUMS for .tar.gz files already in directory (one-OS / fixture cell).
+
+    This is the Release-side sums writer for a supplied artifact set. Install
+    consumers Must only verify against the sealed file — Deny re-hashing the
+    archive under test inside install/smoke scripts (Must 4).
+    """
+    archives = sorted(
+        [p for p in directory.iterdir() if p.is_file() and p.name.endswith(".tar.gz")],
+        key=lambda p: p.name,
+    )
+    if not archives:
+        refuse("checksum_contract")
+    out = directory / "SHA256SUMS"
+    lines: list[str] = []
+    for path in archives:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        lines.append(f"{digest}  {path.name}")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
 def verify_sha256sums(manifest: Path, directory: Path, *, version: str) -> None:
     """Rows Exact-match expected matrix names AND digests Exact-match archive bytes."""
     if not manifest.is_file():
@@ -122,6 +144,12 @@ def main() -> None:
     p_verify.add_argument("--dir", required=True, type=Path)
     p_verify.add_argument("--version", required=True)
 
+    p_cell = sub.add_parser(
+        "cell-sums",
+        help="Seal SHA256SUMS for .tar.gz already in --dir (one-OS cell / fixture set)",
+    )
+    p_cell.add_argument("--dir", required=True, type=Path)
+
     args = ap.parse_args()
     if args.cmd == "pack":
         if (args.os, args.arch) not in RELEASE_MATRIX:
@@ -130,7 +158,11 @@ def main() -> None:
         dest = args.out_dir / name
         member = "tgctl.exe" if args.os == "windows" else "tgctl"
         deterministic_targz(args.binary, member, dest)
+        # Release-side one-OS cell seal: pack emits the supplied SHA256SUMS.
+        # Install/smoke consumers Must only verify — Deny re-hashing there (Must 4).
+        sealed = write_cell_sha256sums(args.out_dir)
         print(f"ok: packed {dest}")
+        print(f"ok: sealed {sealed}")
 
     elif args.cmd == "sha256sums":
         archives = sorted(
@@ -144,6 +176,9 @@ def main() -> None:
     elif args.cmd == "verify-sums":
         verify_sha256sums(args.dir / "SHA256SUMS", args.dir, version=args.version)
         print("ok: SHA256SUMS verified")
+    elif args.cmd == "cell-sums":
+        out = write_cell_sha256sums(args.dir)
+        print(f"ok: sealed {out}")
 
 
 if __name__ == "__main__":

@@ -226,7 +226,38 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
             dist/publish/*.tar.gz
             dist/publish/SHA256SUMS
+
+
+  # One-OS staged install/upgrade gate (feature:release-artifact-install).
+  # Distinct from release-build version-smoke — uses published-shaped archive + SHA256SUMS.
+  # Placed at EOF so pack-diff statement-tail closes at file end (Deny mid-YAML closer-miss).
+  release-install:
+    name: release-install
+    runs-on: ubuntu-latest
+    needs: verify
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version: "1.27.4"
+
+      - name: Assert Go toolchain Exact
+        run: bash scripts/ci/assert-go-toolchain.sh
+
+      - name: Staged archive install + upgrade verify
+        run: bash scripts/ci/verify-release-install.sh
+
+      - name: Real shared-builder archive install smoke
+        run: bash scripts/ci/verify-release-install-real.sh
